@@ -23,7 +23,7 @@ export async function demanderLien(_e: { message?: string } | undefined, f: Form
   const email = String(f.get("email") || "").trim().toLowerCase();
   if (email) {
     const supabase = await supabaseServeur();
-    await supabase.auth.resetPasswordForEmail(email);
+    await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${process.env.APP_URL ?? ""}/auth/confirmer` });
   }
   return { message: "Si ce compte existe, un lien vient de partir. Regardez aussi vos indésirables." };
 }

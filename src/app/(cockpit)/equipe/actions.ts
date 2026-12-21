@@ -19,7 +19,7 @@ export async function creerCompte(_e: { message?: string; erreur?: string } | un
   if (!email || !nom) return { erreur: "Nom et e-mail sont obligatoires." };
   const admin = supabaseAdmin();
   // invitation : la personne reçoit un e-mail et choisit elle-même son mot de passe
-  const { data, error } = await admin.auth.admin.inviteUserByEmail(email);
+  const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${process.env.APP_URL ?? ""}/auth/confirmer` });
   if (error) return { erreur: error.message };
   const { error: e2 } = await admin.from("profils").insert({ id: data.user.id, nom, email, role });
   if (e2) return { erreur: e2.message };
@@ -33,7 +33,7 @@ export async function modifierProfil(id: string, f: FormData) {
   await admin.from("profils").update({ role: champ(f, "role"), actif: f.get("actif") === "on" }).eq("id", id);
   if (f.get("lien") === "on") {
     const { data } = await admin.from("profils").select("email").eq("id", id).single();
-    if (data?.email) await (await supabaseServeur()).auth.resetPasswordForEmail(data.email);
+    if (data?.email) await (await supabaseServeur()).auth.resetPasswordForEmail(data.email, { redirectTo: `${process.env.APP_URL ?? ""}/auth/confirmer` });
   }
   revalidatePath("/equipe");
 }

@@ -6,7 +6,7 @@ const TYPES: EmailOtpType[] = ["invite", "recovery", "magiclink", "email", "sign
 
 /**
  * Lien reçu par e-mail (invitation ou mot de passe oublié).
- * Les modèles d'e-mail Supabase pointent ici avec ?token_hash=…&type=…
+ * Les modèles d'e-mail Supabase pointent ici avec ?token_hash=…&type=… (ou ?code=… avec les modèles par défaut)
  */
 export async function GET(request: NextRequest) {
   const p = request.nextUrl.searchParams;
@@ -16,9 +16,12 @@ export async function GET(request: NextRequest) {
   const destination = request.nextUrl.clone();
   destination.search = "";
 
-  if (tokenHash && type && TYPES.includes(type)) {
+  const code = p.get("code");
+  if ((tokenHash && type && TYPES.includes(type)) || code) {
     const supabase = await supabaseServeur();
-    const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+    const { error } = code
+      ? await supabase.auth.exchangeCodeForSession(code)
+      : await supabase.auth.verifyOtp({ type: type!, token_hash: tokenHash! });
     if (!error) {
       // seulement un chemin interne, jamais une autre adresse
       destination.pathname = suite.startsWith("/") && !suite.startsWith("//") ? suite : "/mot-de-passe";
