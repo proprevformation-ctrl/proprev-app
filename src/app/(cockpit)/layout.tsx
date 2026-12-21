@@ -1,0 +1,34 @@
+import Nav from "@/components/Nav";
+import { moi } from "@/lib/auth";
+import { ROLES } from "@/lib/format";
+import { deconnexion } from "../connexion/actions";
+
+export default async function CockpitLayout({ children }: LayoutProps<"/">) {
+  const m = await moi();
+  const liens = [
+    { href: "/", label: "Tableau de bord" },
+    { groupe: "Clients" },
+    { href: "/entreprises", label: "Entreprises" },
+    { href: "/affaires", label: "Affaires" },
+    { groupe: "Formation" },
+    { href: "/dossiers", label: "Dossiers et financements" },
+    { href: "/taches", label: "Tâches" },
+    { groupe: "Outils" },
+    { href: "/mails", label: "Mails programmés" },
+    { href: "/signatures", label: "Signatures" },
+    ...(m.role === "direction" ? [{ href: "/equipe", label: "Équipe et accès" }] : []),
+  ];
+  return (
+    <div className="app">
+      <aside className="rail">
+        <div className="marque">COCKPIT PROPREV<small>Proprev Formation · OAS</small></div>
+        <Nav liens={liens} />
+        <div className="pied">
+          <span><b>{m.nom}</b><br />{ROLES[m.role]}</span>
+          <form action={deconnexion}><button className="bouton petit">Se déconnecter</button></form>
+        </div>
+      </aside>
+      <main><div className="page">{children}</div></main>
+    </div>
+  );
+}
