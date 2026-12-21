@@ -18,7 +18,7 @@ export default async function Equipe() {
       </div>
       <FormCompte />
       <div className="tableau"><table>
-        <thead><tr><th>Nom</th><th>E-mail</th><th>Rôle, accès et mot de passe</th></tr></thead>
+        <thead><tr><th>Nom</th><th>E-mail</th><th>Rôle et accès</th></tr></thead>
         <tbody>{(data ?? []).map((p) => (
           <tr key={p.id}>
             <td><b>{p.nom}</b>{!p.actif && <> <span className="pastille crit">désactivé</span></>}</td>
@@ -28,7 +28,7 @@ export default async function Equipe() {
                 <select name="role" defaultValue={p.role} style={{ width: "auto" }}>{Object.entries(ROLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
                 <label className="discret" style={{ display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" name="actif" defaultChecked={p.actif} style={{ width: "auto" }} disabled={p.id === m.id} /> actif</label>
                 {p.id === m.id && <input type="hidden" name="actif" value="on" />}
-                <input name="motdepasse" placeholder="nouveau mot de passe" minLength={10} style={{ width: 190 }} autoComplete="off" />
+                <label className="discret" style={{ display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" name="lien" style={{ width: "auto" }} /> renvoyer un lien de mot de passe</label>
                 <button className="bouton petit">Enregistrer</button>
               </form>
             </td>

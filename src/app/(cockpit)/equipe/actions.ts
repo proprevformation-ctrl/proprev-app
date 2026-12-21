@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { moi } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseServeur } from "@/lib/supabase/server";
 import { champ } from "@/lib/format";
 
 async function verifierDirection() {
@@ -15,22 +16,24 @@ export async function creerCompte(_e: { message?: string; erreur?: string } | un
   const email = champ(f, "email")?.toLowerCase();
   const nom = champ(f, "nom");
   const role = champ(f, "role") ?? "gestion";
-  const motdepasse = champ(f, "motdepasse");
-  if (!email || !nom || !motdepasse || motdepasse.length < 10) return { erreur: "Nom, e-mail et mot de passe de 10 caractères minimum sont obligatoires." };
+  if (!email || !nom) return { erreur: "Nom et e-mail sont obligatoires." };
   const admin = supabaseAdmin();
-  const { data, error } = await admin.auth.admin.createUser({ email, password: motdepasse, email_confirm: true });
+  // invitation : la personne reçoit un e-mail et choisit elle-même son mot de passe
+  const { data, error } = await admin.auth.admin.inviteUserByEmail(email);
   if (error) return { erreur: error.message };
   const { error: e2 } = await admin.from("profils").insert({ id: data.user.id, nom, email, role });
   if (e2) return { erreur: e2.message };
   revalidatePath("/equipe");
-  return { message: `Compte créé pour ${nom}. Transmettez-lui son mot de passe de vive voix.` };
+  return { message: `Invitation envoyée à ${nom}. Le lien est valable 24 h.` };
 }
 
 export async function modifierProfil(id: string, f: FormData) {
   await verifierDirection();
   const admin = supabaseAdmin();
   await admin.from("profils").update({ role: champ(f, "role"), actif: f.get("actif") === "on" }).eq("id", id);
-  const mdp = champ(f, "motdepasse");
-  if (mdp && mdp.length >= 10) await admin.auth.admin.updateUserById(id, { password: mdp });
+  if (f.get("lien") === "on") {
+    const { data } = await admin.from("profils").select("email").eq("id", id).single();
+    if (data?.email) await (await supabaseServeur()).auth.resetPasswordForEmail(data.email);
+  }
   revalidatePath("/equipe");
 }

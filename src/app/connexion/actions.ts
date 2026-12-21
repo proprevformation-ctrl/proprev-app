@@ -17,3 +17,13 @@ export async function deconnexion() {
   await supabase.auth.signOut();
   redirect("/connexion");
 }
+
+/** Envoie un lien pour choisir un mot de passe. Même réponse que le compte existe ou non. */
+export async function demanderLien(_e: { message?: string } | undefined, f: FormData) {
+  const email = String(f.get("email") || "").trim().toLowerCase();
+  if (email) {
+    const supabase = await supabaseServeur();
+    await supabase.auth.resetPasswordForEmail(email);
+  }
+  return { message: "Si ce compte existe, un lien vient de partir. Regardez aussi vos indésirables." };
+}
