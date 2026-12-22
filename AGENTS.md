@@ -22,3 +22,12 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Toute lecture ou écriture de données passe par `supabaseServeur()` (droits de la personne connectée). `supabaseAdmin()` est réservé aux tâches système (cron, page publique de signature, création de comptes).
 - Les règles d'accès vivent dans `supabase/migrations` ; toute nouvelle table active la RLS.
 - Ne jamais committer de données personnelles (élèves, clients) ni de secrets : le dépôt est sur GitHub.
+
+## Veille (boîte à outils)
+
+- Les règles sont dans `src/data/demarches.ts`, les actualités dans `src/data/veille.json`. Pas de migration nécessaire.
+- Ne changer une règle (délai, montant, pièce) qu'après avoir lu la page source ; mettre à jour `verifieLe` seulement pour les fiches réellement revérifiées.
+- `fiabilite: "officiel"` seulement si la règle clé vient d'une page officielle (financeur, ministère, service public). Sinon `"a_confirmer"`.
+- Distinguer ce qui est en vigueur (`en_vigueur`) d'un projet ou d'une annonce (`a_suivre`).
+- Écrire court, en français simple, avec une action à faire. Garder 20 actualités au plus.
+- Toujours passer par une pull request : Prince valide avant la mise en ligne.

@@ -14,6 +14,8 @@ export default async function CockpitLayout({ children }: LayoutProps<"/">) {
     { href: "/dossiers", label: "Dossiers et financements" },
     { href: "/taches", label: "Tâches" },
     { groupe: "Outils" },
+    { href: "/boite-a-outils", label: "Boîte à outils" },
+    { href: "/veille", label: "Veille réglementaire" },
     { href: "/mails", label: "Mails programmés" },
     { href: "/signatures", label: "Signatures" },
     ...(m.role === "direction" ? [{ href: "/equipe", label: "Équipe et accès" }] : []),

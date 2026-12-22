@@ -106,3 +106,11 @@ dl.fiche dd { margin: 0; }
   .grille2, .form { grid-template-columns: minmax(0, 1fr); }
   dl.fiche { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Boîte à outils */
+.fiches { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.fiche { display: grid; gap: 6px; align-content: start; color: var(--ink); text-decoration: none; }
+.fiche:hover { border-color: var(--accent); }
+.essentiel { margin: 0; display: grid; gap: 4px; }
+.essentiel dt { font-weight: 700; }
+.essentiel dd { margin: 0 0 8px; }

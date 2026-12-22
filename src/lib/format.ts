@@ -41,7 +41,7 @@ export const TYPES_DOSSIER: Record<string, string> = {
   contrat_pro: "Contrat de professionnalisation",
   cpf: "CPF (EDOF)",
   poei: "POEI (France Travail)",
-  afpr: "AFPR (France Travail)",
+  afpr: "AFPR (remplacée par la POEI)",
   agefice: "AGEFICE",
   faf: "FAF (FAFCEA, FIF PL…)",
   autofinancement: "Autofinancement",

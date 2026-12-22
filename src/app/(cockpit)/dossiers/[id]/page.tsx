@@ -49,6 +49,13 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
         ))}</div> : <p className="message ok">Aucune anomalie détectée. Vérifiez aussi les pièces : convention, programme, émargements, attestation.</p>}
       </section>
 
+      {d.notes && (
+        <section className="panneau">
+          <h2>Notes et pièces à réunir</h2>
+          <p style={{ whiteSpace: "pre-wrap" }}>{d.notes}</p>
+        </section>
+      )}
+
       <div className="grille2">
         <section className="panneau">
           <h2>Apprenants ({apprenants.length})</h2>
