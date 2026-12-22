@@ -5,13 +5,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { AGENTS, SUJETS, sujetPar, sujetsDe, type Agent, type Reseau, type Sujet } from "@/data/communication";
 import { ajouterJours, aujourdhuiParis, heureParis } from "@/lib/dates";
+import { iaBranchee } from "@/lib/agents/claude";
 import { bloque, controlerPost } from "./controles";
 import { posteModele } from "./modeles";
 
 const RESEAUX: Reseau[] = ["linkedin", "facebook"];
 const Reponse = z.object({ linkedin: z.string(), facebook: z.string() });
 
-export const iaBranchee = () => Boolean(process.env.ANTHROPIC_API_KEY);
+export { iaBranchee };
 
 export function lienFormulaire(a: Agent, reseau: Reseau) {
   return `${(process.env.APP_URL ?? "").replace(/\/$/, "")}/rejoindre/${a.formulaire}?src=${reseau}`;

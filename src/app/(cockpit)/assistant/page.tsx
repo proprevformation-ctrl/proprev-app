@@ -21,12 +21,13 @@ export default async function Assistant() {
 
   // sans réponse de Claude au bout d'un jour, la question revient à la direction
   const hier = new Date(new Date().getTime() - 864e5).toISOString();
-  const [{ data: attente }, { data: historique }, { data: etat }, { data: docs }, { data: equipe }] = await Promise.all([
+  const [{ data: attente }, { data: historique }, { data: etat }, { data: docs }, { data: equipe }, { data: agents }] = await Promise.all([
     direction ? sb.from("assistant_questions").select("*").or(`statut.in.(a_confirmer,direction),and(statut.eq.en_attente,created_at.lt.${hier})`).order("created_at").limit(50) : Promise.resolve({ data: [] }),
     sb.from("assistant_questions").select("*").eq("auteur", m.id).order("created_at", { ascending: false }).limit(20),
     sb.from("assistant_etat").select("*").eq("id", 1).maybeSingle(),
     sb.from("assistant_documents").select("id, titre, lien, modifie_le, probleme, source").neq("source", "outil").order("titre").limit(1000),
     sb.from("profils").select("id, nom"),
+    sb.rpc("agents_claude_etat").maybeSingle<{ relie: boolean }>(),
   ]);
   const aValider = (attente ?? []) as LigneQuestion[];
   const miennes = (historique ?? []) as LigneQuestion[];
@@ -47,7 +48,7 @@ export default async function Assistant() {
         {miennes.length ? miennes.map((q, i) => (
           <details key={q.id} className="ligne-question" open={i === 0}>
             <summary>{q.question} <span className={`pastille ${ETATS[q.statut]?.[1] ?? ""}`}>{ETATS[q.statut]?.[0]}</span> <span className="discret">{dateFr(q.created_at)}</span></summary>
-            <Reponse q={q} auteur />
+            <Reponse q={q} auteur relie={agents?.relie ?? false} />
           </details>
         )) : <p className="vide">Aucune question pour l&apos;instant.</p>}
       </section>

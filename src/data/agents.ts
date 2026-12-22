@@ -29,7 +29,7 @@ export const AGENTS: Agent[] = [
   {
     code: "prospection", nom: "Agent Recherche d'entreprises", rythme: "demande",
     mission: "Des entreprises à appeler pour chaque titre professionnel.",
-    fait: ["Cherche dans l'annuaire officiel par métier, département et taille", "Crée la fiche, l'affaire et la date d'appel"],
+    fait: ["Cherche dans l'annuaire officiel par métier, département et taille", "Crée la fiche, l'affaire et la date d'appel", "Prépare une fiche avec sources avant l'appel, quand Claude est relié"],
     humain: "Choisir les entreprises et les appeler.",
   },
   {
@@ -58,7 +58,7 @@ export const AGENTS: Agent[] = [
   },
   {
     code: "redacteur", nom: "Agent Rédacteur", rythme: "demande",
-    mission: "Un premier jet en quelques secondes.",
+    mission: "Un premier jet sur mesure pour chaque mail.",
     fait: ["Écrit un mail à partir d'une consigne en une phrase", "Tient compte du dossier ou de l'entreprise choisis"],
     humain: "Relire, corriger et valider.",
   },
@@ -86,6 +86,6 @@ export const agent = (code: string) => AGENTS.find((a) => a.code === code);
 export const AGENTS_QUOTIDIENS = AGENTS.filter((a) => a.rythme === "quotidien").map((a) => a.code);
 
 /** Temps moyen gagné par proposition validée, en minutes. Estimation à ajuster avec l'équipe. */
-export const MINUTES_GAGNEES = { mail: 8, tache: 3 } as const;
+export const MINUTES_GAGNEES = { mail: 8, tache: 3, note: 10 } as const;
 /** Au-delà, les agents écrivent avec les modèles gratuits jusqu'au mois suivant. */
 export const PLAFOND_MENSUEL_USD = 20;

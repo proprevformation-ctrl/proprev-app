@@ -3,9 +3,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { AGENTS_QUOTIDIENS } from "@/data/agents";
 import { OPCOS } from "@/data/opco";
-import { iaDisponible, rediger } from "@/lib/agents/claude";
+import { iaBranchee, iaDisponible, rediger } from "@/lib/agents/claude";
+import { nouvelleCle } from "@/lib/agents/acces";
 import { fairePasserAgents } from "@/lib/agents/passage";
-import type { Mail, Tache } from "@/lib/agents/regles";
+import type { Mail, Note, Tache } from "@/lib/agents/regles";
 import { moi } from "@/lib/auth";
 import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
 import { champ, dateFr, STATUTS_DOSSIER, TYPES_DOSSIER } from "@/lib/format";
@@ -36,7 +37,7 @@ export async function validerProposition(id: string, _e: Etat, f: FormData): Pro
   const { data: p } = await sb.from("propositions_ia").select("type, contenu, agent, dossier_id, entreprise_id").eq("id", id).maybeSingle();
   if (!p) return { erreur: DEJA };
 
-  let table: string, ligne: Record<string, unknown>, contenu: Mail | Tache;
+  let table: string, ligne: Record<string, unknown>, contenu: Mail | Tache | Note;
   if (p.type === "mail") {
     const mail = { destinataire: champ(f, "destinataire") ?? "", sujet: champ(f, "sujet") ?? "", corps: champ(f, "corps")?.replace(/\r\n/g, "\n") ?? "" };
     if (!mail.destinataire || !mail.sujet || !mail.corps) return { erreur: "Destinataire, objet et message sont obligatoires." };
@@ -44,6 +45,8 @@ export async function validerProposition(id: string, _e: Etat, f: FormData): Pro
     contenu = mail;
     table = "mails_programmes";
     ligne = { ...mail, envoyer_le: new Date().toISOString() };
+  } else if (p.type === "note") {
+    return validerNote(sb, m.id, id, p.entreprise_id, p.contenu as Note, champ(f, "texte")?.replace(/\r\n/g, "\n") ?? "");
   } else {
     const tache = { titre: champ(f, "titre") ?? "", echeance: champ(f, "echeance"), responsable: champ(f, "responsable") };
     if (!tache.titre) return { erreur: "Le titre de la tâche est obligatoire." };
@@ -60,6 +63,46 @@ export async function validerProposition(id: string, _e: Etat, f: FormData): Pro
     return { erreur: error.message };
   }
   await journaliser(sb, m.id, "proposition_ia", id, "validation", { agent: p.agent, type: p.type, modifiee });
+  revalidatePath("/equipe-ia");
+}
+
+/** Ajoute la fiche relue aux notes de l'entreprise, sans toucher à ce qui y est déjà. */
+async function validerNote(sb: Awaited<ReturnType<typeof supabaseServeur>>, qui: string, id: string, entrepriseId: string, avant: Note, texte: string): Promise<Etat> {
+  if (!texte) return { erreur: "La fiche est vide." };
+  const { data: e } = await sb.from("entreprises").select("notes").eq("id", entrepriseId).maybeSingle();
+  if (!e) return { erreur: "Entreprise introuvable." };
+  if (!(await reserver(sb, id, qui, { statut: "validee", contenu: { texte }, modifiee: texte !== avant.texte }))) return { erreur: DEJA };
+  const notes = [e.notes, `Fiche avant appel du ${dateFr(aujourdhuiParis())}\n${texte}`].filter(Boolean).join("\n\n");
+  const { data: faite, error } = await sb.from("entreprises").update({ notes }).eq("id", entrepriseId).select("id");
+  if (error || !faite.length) {
+    await sb.from("propositions_ia").update({ statut: "a_valider", contenu: avant, modifiee: null, traite_par: null, traite_le: null }).eq("id", id);
+    return { erreur: error?.message ?? "Vous n'avez pas le droit de modifier cette entreprise." };
+  }
+  await journaliser(sb, qui, "proposition_ia", id, "validation", { agent: "prospection", type: "note" });
+  revalidatePath("/equipe-ia");
+}
+
+/** Crée la clé des agents Claude et coupe les précédentes. Elle ne s'affiche qu'une fois. */
+export async function creerCleClaude(): Promise<{ cle?: string; erreur?: string }> {
+  const m = await moi();
+  if (m.role !== "direction") return { erreur: "Réservé à la direction." };
+  const sb = await supabaseServeur();
+  const { error: e1 } = await sb.from("acces_agents").update({ revoque_le: new Date().toISOString() }).is("revoque_le", null);
+  if (e1) return { erreur: e1.message };
+  const { cle, empreinte } = nouvelleCle();
+  const { error } = await sb.from("acces_agents").insert({ empreinte, created_by: m.id });
+  if (error) return { erreur: error.message };
+  await journaliser(sb, m.id, "acces_agents", null, "création de la clé");
+  return { cle };
+}
+
+export async function couperClaude() {
+  const m = await moi();
+  if (m.role !== "direction") throw new Error("Réservé à la direction.");
+  const sb = await supabaseServeur();
+  const { error } = await sb.from("acces_agents").update({ revoque_le: new Date().toISOString() }).is("revoque_le", null);
+  if (error) throw new Error(error.message);
+  await journaliser(sb, m.id, "acces_agents", null, "accès coupé");
   revalidatePath("/equipe-ia");
 }
 
@@ -134,13 +177,26 @@ export async function demanderRedaction(_e: Etat, f: FormData): Promise<Etat> {
       destinataire = e.contacts.find((c) => c.email && !c.desinscrit)?.email ?? "";
     }
   }
+  const commun = {
+    agent: "redacteur", type: "mail", cle: `redacteur:${crypto.randomUUID()}`, pourquoi: `Demande de ${m.nom} : ${consigne}`, priorite: 1, created_by: m.id,
+    dossier_id: genre === "dossier" ? cible : null, entreprise_id: entrepriseId,
+  };
+  if (!iaBranchee()) {
+    const { data: claude } = await sb.rpc("agents_claude_etat").maybeSingle<{ relie: boolean }>();
+    if (!claude?.relie) return { erreur: "Claude n'est pas encore relié au Cockpit." };
+    const { error } = await sb.from("propositions_ia").insert({
+      ...commun, titre: `Mail demandé : ${consigne.slice(0, 80)}`, statut: "a_rediger", contenu: { destinataire, sujet: "", corps: "" },
+      consigne: [consigne, ...contexte].join("\n"),
+    });
+    if (error) return { erreur: error.message };
+    revalidatePath("/equipe-ia");
+    return { message: "Demande notée. Claude l'écrira à son prochain passage, puis vous la relirez ici." };
+  }
   try {
     if (!(await iaDisponible())) return { erreur: "L'écriture par l'IA n'est pas disponible : clé absente ou plafond du mois atteint." };
     const mail = await rediger("redacteur", consigne, contexte.join("\n") || undefined);
     const { error } = await sb.from("propositions_ia").insert({
-      agent: "redacteur", type: "mail", cle: `redacteur:${crypto.randomUUID()}`, titre: mail.sujet, pourquoi: `Demande de ${m.nom} : ${consigne}`,
-      contenu: { destinataire, ...mail }, priorite: 1, redige_par: "claude", created_by: m.id,
-      dossier_id: genre === "dossier" ? cible : null, entreprise_id: entrepriseId,
+      ...commun, titre: mail.sujet, contenu: { destinataire, ...mail }, redige_par: "claude",
     });
     if (error) return { erreur: error.message };
   } catch (e) {

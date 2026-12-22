@@ -27,7 +27,7 @@ function Liste({ elements }: { elements: { titre: string; lien: string | null; m
 }
 
 /** Contenu d'une question. `auteur` : la personne connectée peut choisir la suite. */
-export default function Reponse({ q, auteur = false }: { q: LigneQuestion; auteur?: boolean }) {
+export default function Reponse({ q, auteur = false, relie = true }: { q: LigneQuestion; auteur?: boolean; relie?: boolean }) {
   const attente = q.statut === "en_attente";
   return (
     <div className="reponse">
@@ -44,7 +44,7 @@ export default function Reponse({ q, auteur = false }: { q: LigneQuestion; auteu
         </details>
       )}
       {attente && !q.extraits.length && <p>Aucun document ne parle de ce sujet avec ces mots.</p>}
-      {attente && auteur && <p className="discret">Ces passages sont recopiés tels quels. Claude prépare une réponse rédigée ; vous recevrez un mail. Si c&apos;est pressé, demandez à la direction.</p>}
+      {attente && auteur && <p className="discret">Ces passages sont recopiés tels quels. {relie ? "Claude rédige une réponse à son prochain passage, en semaine et en journée ; vous recevrez un mail. Si c'est pressé, demandez à la direction." : "Claude n'est pas encore relié : si les passages ne suffisent pas, demandez à la direction."}</p>}
       {auteur && (
         <div className="barre">
           {attente && q.extraits.length > 0 && <form action={choisirSuite.bind(null, q.id, "trouve")}><button className="bouton petit">J&apos;ai ma réponse</button></form>}

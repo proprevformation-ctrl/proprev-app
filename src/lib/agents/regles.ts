@@ -11,6 +11,7 @@ import { dateFr } from "@/lib/format";
  */
 export type Mail = { destinataire: string; sujet: string; corps: string };
 export type Tache = { titre: string; echeance: string | null; responsable: string | null };
+export type Note = { texte: string };
 export type Constat = {
   cle: string; titre: string; pourquoi: string; priorite: 1 | 2 | 3;
   dossier_id?: string | null; entreprise_id?: string | null;

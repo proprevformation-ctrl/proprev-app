@@ -34,7 +34,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Équipe IA
 
-- Fiches de poste dans `src/data/agents.ts`, règles dans `src/lib/agents/regles.ts` (fonctions pures : pas de base, pas d'IA), passage dans `src/lib/agents/passage.ts`, appels à Claude dans `src/lib/agents/claude.ts` et nulle part ailleurs.
+- Fiches de poste dans `src/data/agents.ts`, règles dans `src/lib/agents/regles.ts` (fonctions pures : pas de base, pas d'IA), passage dans `src/lib/agents/passage.ts`, appels payants à Claude dans `src/lib/agents/claude.ts` (et `src/lib/communication/agents.ts` pour les posts), coupés sauf `IA_PAYANTE=oui` : Prince ne veut pas de coût en plus de l'abonnement.
+- Avec l'abonnement : une tâche planifiée Claude suit `docs/agents-claude.md` et passe par `/api/agents/travail` (clé révocable, aucun droit d'envoi).
 - Un agent ajoute des lignes dans `propositions_ia`. Il n'envoie rien, ne modifie rien et ne supprime rien : seule une personne valide.
 - Interdit : noter, classer ou écarter un candidat ou un apprenant (usage à haut risque du règlement européen sur l'IA, annexe III).
 - Ne jamais transmettre à Claude un nom d'apprenant, un e-mail, un téléphone ou les notes d'un dossier.
