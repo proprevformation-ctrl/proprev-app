@@ -17,6 +17,8 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Tâches | Une personne, une date, un statut |
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
+| Boîte à outils | 21 démarches (financements, NDA, Qualiopi, EDOF, RS/RNCP…) : pièces, délais, sources ; un clic crée le dossier et ses tâches datées |
+| Veille réglementaire | Changements récents et action à faire, tenus dans `src/data/veille.json` |
 | Équipe et accès | Invitation par e-mail, rôles (direction, gestion, commercial, formateur) ; chacun choisit son mot de passe |
 
 L'ancienne application « Espace Équipe » est rangée dans `legacy/`.

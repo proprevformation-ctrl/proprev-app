@@ -17,6 +17,7 @@ export function controlerDossier(d: Dossier, opts: { nbApprenants: number; effec
   if (d.date_depot && d.date_debut) {
     const ecart = Math.round((new Date(d.date_debut).getTime() - new Date(d.date_depot).getTime()) / 864e5);
     if (opcoPlan && ecart < 0) v.push({ niveau: "bloquant", titre: "Dépôt après le début de la formation", detail: "Le dossier doit être déposé avant le premier jour, sinon l'OPCO refuse." });
+    else if (d.type === "agefice" && ecart < 15) v.push({ niveau: "bloquant", titre: "Dépôt AGEFICE trop tardif", detail: "La demande doit partir au moins 15 jours calendaires avant le début." });
     else if (opcoPlan && ecart < 15) v.push({ niveau: "attention", titre: "Dépôt tardif", detail: "Moins de 15 jours avant le début : l'accord risque d'arriver trop tard." });
   }
   if (!d.date_depot && d.statut === "a_preparer" && d.date_debut) {
