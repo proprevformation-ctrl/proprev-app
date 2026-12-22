@@ -47,7 +47,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 4. Importer ce dépôt dans Vercel et saisir les variables de `.env.example`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
 
-6. Équipe IA : exécuter `supabase/migrations/0010_equipe_ia.sql` avant de déployer. `ANTHROPIC_API_KEY` est facultative : sans elle, les agents utilisent des modèles de mails et la rédaction à la demande est coupée.
+6. Équipe IA : exécuter `supabase/migrations/0020_equipe_ia.sql` avant de déployer. `ANTHROPIC_API_KEY` est facultative : sans elle, les agents utilisent des modèles de mails et la rédaction à la demande est coupée.
 
 ## Développement
 
