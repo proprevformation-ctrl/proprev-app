@@ -31,6 +31,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // pages publiques : connexion, signature par lien, tâche d'envoi des mails, fichiers statiques
-  matcher: ["/((?!connexion|auth|signer|api/cron|api/signer|_next/static|_next/image|favicon.ico).*)"],
+  // pages publiques : connexion, signature par lien, formulaires « rejoindre », tâche d'envoi des mails, fichiers statiques
+  matcher: ["/((?!connexion|auth|signer|rejoindre|api/cron|api/signer|_next/static|_next/image|favicon.ico).*)"],
 };

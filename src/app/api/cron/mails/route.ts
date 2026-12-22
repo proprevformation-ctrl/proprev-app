@@ -1,8 +1,11 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { envoyerMail } from "@/lib/mail";
+import { passageCommunication } from "@/lib/communication/passage";
+
+export const maxDuration = 120;
 
 /**
- * Envoie les mails dont l'heure est passée.
+ * Envoie les mails dont l'heure est passée, puis fait avancer les publications LinkedIn et Facebook.
  * Appelé toutes les 5 minutes par Supabase (pg_cron, voir supabase/migrations/0002_cron_mails.sql)
  * et une fois par jour par Vercel en secours. Protégé par CRON_SECRET.
  */
@@ -32,5 +35,8 @@ export async function GET(request: Request) {
       erreurs++;
     }
   }
-  return Response.json({ envoyes, erreurs });
+  // une panne de la communication ne doit jamais bloquer les mails
+  let communication: unknown;
+  try { communication = await passageCommunication(sb); } catch (e) { console.error("Communication :", e); communication = { erreur: true }; }
+  return Response.json({ envoyes, erreurs, communication });
 }

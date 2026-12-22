@@ -9,3 +9,10 @@ export function ajouterJours(iso: string, jours: number) {
   d.setUTCDate(d.getUTCDate() + jours);
   return d.toISOString().slice(0, 10);
 }
+
+/** Une date et heure saisie à l'heure de Paris (AAAA-MM-JJTHH:MM), convertie en instant UTC. */
+export function heureParis(local: string) {
+  const essai = new Date(local + ":00Z");
+  const decalage = new Date(essai.toLocaleString("en-US", { timeZone: "Europe/Paris" })).getTime() - new Date(essai.toLocaleString("en-US", { timeZone: "UTC" })).getTime();
+  return new Date(essai.getTime() - decalage).toISOString();
+}
