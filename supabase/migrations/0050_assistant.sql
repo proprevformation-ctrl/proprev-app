@@ -34,10 +34,12 @@ create table assistant_questions (
   id uuid primary key default gen_random_uuid(),
   auteur uuid not null references profils default auth.uid(),
   question text not null check (length(question) between 1 and 2000),
-  statut text not null check (statut in ('repondu', 'precision', 'a_confirmer', 'direction', 'traite')),
+  statut text not null check (statut in ('en_attente', 'trouve', 'repondu', 'precision', 'a_confirmer', 'direction', 'traite')),
+  extraits jsonb not null default '[]',  -- passages montrés aussitôt, sans IA : [{titre, lien, texte, modifie_le}]
   reponse text,
   sources jsonb not null default '[]',   -- [{titre, lien, extrait, modifie_le}]
   motif text,                            -- pourquoi la direction est sollicitée
+  repondu_le timestamptz,                -- dépôt de la réponse rédigée par Claude
   reponse_direction text,
   traite_par uuid references profils,
   traite_le timestamptz,
@@ -105,17 +107,19 @@ create policy "direction ecrit ses passages" on assistant_passages for all to au
 create policy "lire ses questions" on assistant_questions for select to authenticated
   using (mon_role() = 'direction' or (auteur = auth.uid() and mon_role() in ('gestion', 'commercial')));
 create policy "poser une question" on assistant_questions for insert to authenticated
-  with check (auteur = auth.uid() and mon_role() in ('direction', 'gestion', 'commercial') and reponse_direction is null and traite_par is null and statut <> 'traite');
+  with check (auteur = auth.uid() and mon_role() in ('direction', 'gestion', 'commercial') and statut = 'en_attente' and reponse is null and motif is null and sources = '[]' and reponse_direction is null and traite_par is null);
 create policy "direction traite" on assistant_questions for update to authenticated
   using (mon_role() = 'direction') with check (mon_role() = 'direction');
 
--- « Demander à la direction » sur une réponse déjà donnée : seul changement permis à l'auteur
-create or replace function demander_direction(question_id uuid) returns boolean
+-- Seuls changements permis à l'auteur : « J'ai ma réponse » ou « Demander à la direction »
+create or replace function choisir_suite(question_id uuid, suite text) returns boolean
 language plpgsql security definer set search_path = public as $$
 begin
-  update assistant_questions set statut = 'direction', motif = 'La personne souhaite l''avis de la direction.'
-  where id = question_id and auteur = auth.uid() and statut in ('repondu', 'precision') and mon_role() in ('direction', 'gestion', 'commercial');
+  if suite not in ('trouve', 'direction') then return false; end if;
+  update assistant_questions set statut = suite, motif = case when suite = 'direction' then 'La personne souhaite l''avis de la direction.' end
+  where id = question_id and auteur = auth.uid() and mon_role() in ('direction', 'gestion', 'commercial')
+    and (statut = 'en_attente' or (suite = 'direction' and statut in ('trouve', 'repondu', 'precision')));
   return found;
 end $$;
-revoke all on function demander_direction(uuid) from public, anon;
-grant execute on function demander_direction(uuid) to authenticated;
+revoke all on function choisir_suite(uuid, text) from public, anon;
+grant execute on function choisir_suite(uuid, text) to authenticated;

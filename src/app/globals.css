@@ -119,7 +119,38 @@ dl.fiche dd { margin: 0; }
 .reponse { display: grid; gap: 10px; max-width: 80ch; }
 .reponse .texte { white-space: pre-line; }
 .sources { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 8px; }
-.sources q { color: var(--muted); font-size: .9rem; }
+.sources blockquote { margin: 4px 0 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: .9rem; white-space: pre-line; }
 .ligne-question { border-top: 1px solid var(--line); padding: 10px 0; }
 .ligne-question > .reponse { padding: 10px 0 4px 16px; }
 summary { cursor: pointer; }
+
+/* Équipe IA */
+.proposition { display: grid; gap: 8px; }
+.liste { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+summary { cursor: pointer; }
+
+/* Communication et vivier */
+.post { display: grid; gap: 12px; }
+.post > summary { cursor: pointer; }
+.post[open] > summary { margin-bottom: 14px; }
+.post .fiche + .form { margin-top: 14px; }
+.cases { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.cases legend { color: var(--muted); font-size: .86rem; padding: 0; margin-bottom: 6px; }
+.form .cases label { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); }
+.cases input[type=checkbox] { width: auto; margin-top: 3px; flex: none; }
+.invisible { position: absolute; left: -9999px; height: 0; overflow: hidden; }
+
+/* Émargement et espaces */
+.pad { width: 100%; height: 200px; border: 1px dashed var(--line); border-radius: 8px; background: #fff; touch-action: none; }
+.qr { width: min(420px, 100%); background: #fff; border-radius: 8px; padding: 8px; }
+.qr svg { display: block; width: 100%; height: auto; }
+.choix { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; padding: 12px 14px; }
+.coche, .form label.coche { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: .95rem; }
+.coche input { width: auto; }
+.cache { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; }
+label.bouton:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bouton:disabled { opacity: .5; cursor: default; }
+.jauge { height: 8px; border-radius: 99px; background: var(--sunk); border: 1px solid var(--line); overflow: hidden; }
+.jauge i { display: block; height: 100%; background: var(--accent); }
+.video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
+.lecture { white-space: pre-wrap; max-width: 70ch; }

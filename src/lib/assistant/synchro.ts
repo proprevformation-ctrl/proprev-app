@@ -56,9 +56,14 @@ function fichesCockpit() {
 export async function synchroniser(budgetMs = 15_000) {
   const sb = supabaseAdmin();
   const depart = Date.now();
-  const { data: verrou, error } = await sb.rpc("reserver_lecture");
-  if (error) throw new Error(error.message);
-  if (!verrou) return;
+  for (;;) {
+    const { data: verrou, error } = await sb.rpc("reserver_lecture");
+    if (error) throw new Error(error.message);
+    if (verrou) break;
+    // une autre lecture est en cours : on attend qu'elle finisse, sinon la recherche porterait sur d'anciens documents
+    if (Date.now() - depart > budgetMs) return;
+    await new Promise((r) => setTimeout(r, 400));
+  }
 
   let complet = true;
   let erreur: string | null = null;

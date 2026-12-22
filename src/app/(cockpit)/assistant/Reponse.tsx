@@ -1,34 +1,55 @@
 import { dateFr } from "@/lib/format";
 import type { Source } from "@/lib/assistant/verdict";
+import { choisirSuite } from "./actions";
 
 export const ETATS: Record<string, [string, string]> = {
+  en_attente: ["Réponse en préparation", "info"], trouve: ["Réponse trouvée", "ok"],
   repondu: ["Réponse sourcée", "ok"], a_confirmer: ["À confirmer par la direction", "warn"], direction: ["Transmise à la direction", "info"],
   traite: ["Réponse de la direction", "ok"], precision: ["À préciser", ""],
 };
 
-type Props = { statut: string; reponse: string | null; motif: string | null; sources: Source[]; reponseDirection?: string | null; sansEtat?: boolean };
+export type Extrait = { titre: string; lien: string | null; texte: string; modifie_le: string | null };
+export type LigneQuestion = {
+  id: string; auteur: string; question: string; statut: string; reponse: string | null; motif: string | null;
+  sources: Source[]; extraits: Extrait[]; reponse_direction: string | null; created_at: string;
+};
 
-export default function Reponse({ statut, reponse, motif, sources, reponseDirection, sansEtat }: Props) {
-  const [libelle, ton] = ETATS[statut] ?? [statut, ""];
+function Liste({ elements }: { elements: { titre: string; lien: string | null; modifie_le: string | null; texte: string }[] }) {
+  return (
+    <ul className="sources">{elements.map((s, i) => (
+      <li key={i}>
+        {s.lien ? <a href={s.lien} target="_blank" rel="noreferrer">{s.titre}</a> : <b>{s.titre}</b>}
+        {s.modifie_le && <span className="discret"> · {dateFr(s.modifie_le)}</span>}
+        <blockquote>{s.texte}</blockquote>
+      </li>
+    ))}</ul>
+  );
+}
+
+/** Contenu d'une question. `auteur` : la personne connectée peut choisir la suite. */
+export default function Reponse({ q, auteur = false }: { q: LigneQuestion; auteur?: boolean }) {
+  const attente = q.statut === "en_attente";
   return (
     <div className="reponse">
-      {!sansEtat && <p><span className={`pastille ${ton}`}>{libelle}</span></p>}
-      {reponseDirection && <p className="texte"><b>{reponseDirection}</b></p>}
-      {statut === "a_confirmer" && <p className="message alerte">Attendez l&apos;avis de la direction avant d&apos;agir. {motif}</p>}
-      {statut === "direction" && <p>Je ne suis pas certain de la réponse, donc je ne vous en donne pas. La direction a votre question. {motif}</p>}
-      {reponse && !reponseDirection && <p className="texte">{reponse}</p>}
-      {reponse && reponseDirection && <details><summary>Ce que l&apos;assistant avait trouvé</summary><p className="texte">{reponse}</p></details>}
-      {sources.length > 0 && (
-        <details open={statut !== "traite"}>
-          <summary>Sources ({sources.length})</summary>
-          <ul className="sources">{sources.map((s, i) => (
-            <li key={i}>
-              {s.lien ? <a href={s.lien} target="_blank" rel="noreferrer">{s.titre}</a> : <b>{s.titre}</b>}
-              {s.modifie_le && <span className="discret"> · {dateFr(s.modifie_le)}</span>}
-              <br /><q>{s.extrait}</q>
-            </li>
-          ))}</ul>
+      {q.reponse_direction && <p className="texte"><b>{q.reponse_direction}</b></p>}
+      {q.statut === "a_confirmer" && auteur && <p className="message alerte">Attendez l&apos;avis de la direction avant d&apos;agir. {q.motif}</p>}
+      {q.statut === "direction" && auteur && <p>La réponse n&apos;est pas certaine, donc l&apos;assistant n&apos;en donne pas. La direction a votre question. {q.motif}</p>}
+      {q.reponse && !q.reponse_direction && <p className="texte">{q.reponse}</p>}
+      {q.reponse && q.reponse_direction && <details><summary>Ce que l&apos;assistant avait trouvé</summary><p className="texte">{q.reponse}</p></details>}
+      {q.sources.length > 0 && <details open={!q.reponse_direction}><summary>Sources ({q.sources.length})</summary><Liste elements={q.sources.map((s) => ({ ...s, texte: s.extrait }))} /></details>}
+      {q.sources.length === 0 && q.extraits.length > 0 && (
+        <details open={attente || q.statut === "trouve"}>
+          <summary>Passages les plus proches dans vos documents ({q.extraits.length})</summary>
+          <Liste elements={q.extraits} />
         </details>
+      )}
+      {attente && !q.extraits.length && <p>Aucun document ne parle de ce sujet avec ces mots.</p>}
+      {attente && auteur && <p className="discret">Ces passages sont recopiés tels quels. Claude prépare une réponse rédigée ; vous recevrez un mail. Si c&apos;est pressé, demandez à la direction.</p>}
+      {auteur && (
+        <div className="barre">
+          {attente && q.extraits.length > 0 && <form action={choisirSuite.bind(null, q.id, "trouve")}><button className="bouton petit">J&apos;ai ma réponse</button></form>}
+          {["en_attente", "trouve", "repondu", "precision"].includes(q.statut) && <form action={choisirSuite.bind(null, q.id, "direction")}><button className="bouton petit">Demander à la direction</button></form>}
+        </div>
       )}
     </div>
   );

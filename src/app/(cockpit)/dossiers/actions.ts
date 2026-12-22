@@ -26,10 +26,21 @@ function valeurs(f: FormData) {
   };
 }
 
+/** Retrouve la formation par son intitulé, ou la crée. */
+async function formationId(sb: Awaited<ReturnType<typeof supabaseServeur>>, f: FormData) {
+  const intitule = champ(f, "formation");
+  if (!intitule) return null;
+  const { data } = await sb.from("formations").select("id").eq("intitule", intitule).limit(1);
+  if (data?.[0]) return data[0].id as string;
+  const { data: n, error } = await sb.from("formations").insert({ intitule, duree_heures: nombre(f, "duree_heures") }).select("id").single();
+  if (error) throw new Error(error.message);
+  return n.id as string;
+}
+
 export async function creerDossier(f: FormData) {
   const m = await moi();
   const sb = await supabaseServeur();
-  const { data, error } = await sb.from("dossiers").insert({ ...valeurs(f), responsable: m.id }).select("id").single();
+  const { data, error } = await sb.from("dossiers").insert({ ...valeurs(f), formation_id: await formationId(sb, f), responsable: m.id }).select("id").single();
   if (error) throw new Error(error.message);
   await journaliser(sb, m.id, "dossier", data.id, "création");
   redirect(`/dossiers/${data.id}`);
@@ -39,7 +50,7 @@ export async function modifierDossier(id: string, f: FormData) {
   const m = await moi();
   const sb = await supabaseServeur();
   const v = valeurs(f);
-  const { error } = await sb.from("dossiers").update({ ...v, updated_at: new Date().toISOString() }).eq("id", id);
+  const { error } = await sb.from("dossiers").update({ ...v, formation_id: await formationId(sb, f), updated_at: new Date().toISOString() }).eq("id", id);
   if (error) throw new Error(error.message);
   await journaliser(sb, m.id, "dossier", id, "modification", { statut: v.statut });
   revalidatePath(`/dossiers/${id}`);
@@ -79,4 +90,15 @@ export async function ajouterTacheDossier(dossierId: string, f: FormData) {
   if (!titre) return;
   await sb.from("taches").insert({ titre, echeance: champ(f, "echeance"), responsable: champ(f, "responsable") ?? m.id, dossier_id: dossierId, created_by: m.id });
   revalidatePath(`/dossiers/${dossierId}`);
+}
+
+export async function marquerDepose(id: string, f: FormData) {
+  const m = await moi();
+  const sb = await supabaseServeur();
+  const { data, error } = await sb.from("dossiers").update({
+    statut: "depose", date_depot: champ(f, "date_depot"), numero_financeur: champ(f, "numero_financeur"), updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("statut", "a_preparer").select("id");
+  if (error) throw new Error(error.message);
+  if (data.length) await journaliser(sb, m.id, "dossier", id, "dépôt noté");
+  redirect(`/dossiers/${id}`);
 }

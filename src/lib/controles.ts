@@ -22,7 +22,9 @@ export function controlerDossier(d: Dossier, opts: { nbApprenants: number; effec
   }
   if (!d.date_depot && d.statut === "a_preparer" && d.date_debut) {
     const j = joursAvant(d.date_debut);
-    if (j !== null && j < 0) v.push({ niveau: "bloquant", titre: "Formation commencée sans dépôt", detail: "La formation a commencé et le dossier n'est pas déposé." });
+    if (["alternance", "contrat_pro"].includes(d.type)) {
+      if (j !== null && j < 15) v.push({ niveau: "attention", titre: j < 0 ? "Contrat commencé, pas encore déposé" : `Contrat dans ${j} jours`, detail: "Le contrat doit être transmis à l'OPCO au plus tard 5 jours ouvrables après son début." });
+    } else if (j !== null && j < 0) v.push({ niveau: "bloquant", titre: "Formation commencée sans dépôt", detail: "La formation a commencé et le dossier n'est pas déposé." });
     else if (j !== null && j < 15) v.push({ niveau: "attention", titre: `Formation dans ${j} jours`, detail: "Déposez le dossier maintenant." });
   }
   if (opts.effectif != null && opts.nbApprenants > opts.effectif) v.push({ niveau: "bloquant", titre: "Plus de stagiaires que de salariés", detail: "Les stagiaires doivent être salariés de l'entreprise aux dates de formation." });
