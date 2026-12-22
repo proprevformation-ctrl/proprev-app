@@ -51,7 +51,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 
 ## LinkedIn, Facebook et vivier
 
-1. Exécuter `supabase/migrations/0010_communication.sql`.
+1. Exécuter `supabase/migrations/0030_communication.sql`.
 2. Publication automatique : relier les pages dans Buffer (offre gratuite), puis saisir `BUFFER_API_KEY` dans Vercel. Sans clé, on copie le post validé.
 3. Rédaction par l'IA : saisir `ANTHROPIC_API_KEY` dans Vercel. Sans clé, les modèles de `src/lib/communication/modeles.ts` sont utilisés.
 
