@@ -17,7 +17,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Tâches | Une personne, une date, un statut |
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
-| Équipe et accès | Comptes et rôles (direction, gestion, commercial, formateur) |
+| Équipe et accès | Invitation par e-mail, rôles (direction, gestion, commercial, formateur) ; chacun choisit son mot de passe |
 
 L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 
@@ -28,11 +28,17 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 - Règles d'accès dans la base (RLS) : chaque requête est faite au nom de la personne connectée.
 - Mails : Gmail (SMTP avec mot de passe d'application) ou Brevo.
 
+## En ligne
+
+- Adresse : https://proprev-app.vercel.app (branche `main`).
+- Base : Supabase « cockpit-proprev », région Paris, offre gratuite, reliée au projet Vercel.
+- Mails : boîte Gmail de Proprev (mot de passe d'application « Cockpit »), envoi des mails programmés toutes les 5 minutes.
+
 ## Mise en service
 
 1. Créer un projet Supabase (région Europe), puis exécuter `supabase/migrations/0001_init.sql` dans le SQL Editor.
 2. Dans Supabase > Authentication > Providers > Email : désactiver « Allow new users to sign up » (les comptes sont créés depuis l'écran Équipe).
-3. Créer le premier compte direction : Authentication > Users > Add user, puis
+3. Créer le premier compte direction : Authentication > Users > Add user > Send invitation, puis
    `insert into profils (id, nom, email, role) values ('<id du compte>', 'Nom', 'email', 'direction');`
 4. Importer ce dépôt dans Vercel et saisir les variables de `.env.example`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
