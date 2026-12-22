@@ -96,7 +96,7 @@ export async function fairePasserAgents(sb: SupabaseClient) {
             redactions = 0;
           }
         }
-        lignes.push({ ...c, agent: code, contenu, redige_par, dossier_id: c.dossier_id ?? null, entreprise_id: c.entreprise_id ?? null });
+        lignes.push({ ...c, agent: code, contenu, redige_par, consigne: consigne ?? null, dossier_id: c.dossier_id ?? null, entreprise_id: c.entreprise_id ?? null });
       }
       if (lignes.length) {
         const { data, error: e } = await sb.from("propositions_ia").upsert(lignes, { onConflict: "cle", ignoreDuplicates: true }).select("id");

@@ -56,14 +56,15 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
 6. Exécuter `supabase/migrations/0003_emargement_espaces_lms.sql` (émargement, espaces, cours en ligne), avant de déployer le code qui l'utilise.
 7. Exécuter `supabase/migrations/0010_numero_facture.sql`.
-8. Équipe IA : exécuter `supabase/migrations/0020_equipe_ia.sql` avant de déployer. `ANTHROPIC_API_KEY` est facultative : sans elle, les agents utilisent des modèles de mails et la rédaction à la demande est coupée.
-9. Bilan annuel : exécuter `supabase/migrations/0060_bpf.sql` avant de déployer le code qui l'utilise.
+8. Équipe IA : exécuter `supabase/migrations/0020_equipe_ia.sql` avant de déployer. Les appels payants à Claude (`ANTHROPIC_API_KEY`) restent coupés sauf si `IA_PAYANTE=oui`.
+9. Agents Claude avec l'abonnement : exécuter `supabase/migrations/0040_agents_claude.sql` avant de déployer, puis créer la clé dans l'écran Équipe IA (voir `docs/agents-claude.md`).
+10. Bilan annuel : exécuter `supabase/migrations/0060_bpf.sql` avant de déployer le code qui l'utilise.
 
 ## LinkedIn, Facebook et vivier
 
 1. Exécuter `supabase/migrations/0030_communication.sql`.
 2. Publication automatique : relier les pages dans Buffer (offre gratuite), puis saisir `BUFFER_API_KEY` dans Vercel. Sans clé, on copie le post validé.
-3. Rédaction par l'IA : saisir `ANTHROPIC_API_KEY` dans Vercel. Sans clé, les modèles de `src/lib/communication/modeles.ts` sont utilisés.
+3. Rédaction par l'IA : saisir `ANTHROPIC_API_KEY` et `IA_PAYANTE=oui` dans Vercel (facturé à l'usage). Sinon, les modèles de `src/lib/communication/modeles.ts` sont utilisés.
 
 L'envoi et la préparation du jeudi passent par la tâche des mails (`/api/cron/mails`). Les faits autorisés sont dans `src/data/communication.ts` : n'y ajouter que des informations vérifiées.
 Pas de robot sur LinkedIn (messages, invitations, lecture de profils) : ses règles l'interdisent et la page peut être fermée.

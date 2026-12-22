@@ -2,7 +2,7 @@ import { AGENTS, RESEAUX, agentPar, sujetPar, type Reseau } from "@/data/communi
 import { moi, peutEcrire } from "@/lib/auth";
 import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
 import { dateHeureFr } from "@/lib/format";
-import { iaBranchee, nomSujet } from "@/lib/communication/agents";
+import { nomSujet } from "@/lib/communication/agents";
 import { bufferBranche, listerCanaux, type Canal, type Canaux } from "@/lib/communication/buffer";
 import { lireReglage } from "@/lib/communication/passage";
 import { supabaseServeur } from "@/lib/supabase/server";
@@ -31,6 +31,7 @@ export default async function Communication() {
     lireReglage<Canaux>(sb, "canaux", {}),
     envoiAuto ? listerCanaux().catch((e: Error) => e.message) : Promise.resolve([] as Canal[]),
   ]);
+  const { data: claude } = await sb.rpc("agents_claude_etat").maybeSingle<{ relie: boolean }>();
   const ecrit = peutEcrire(m.role, "crm");
   const valide = peutEcrire(m.role, "tout");
   const pages = (r: Reseau) => (Array.isArray(canaux) ? canaux.filter((c) => c.service === r) : []);
@@ -60,7 +61,7 @@ export default async function Communication() {
         <div className="barre">
           <BoutonPreparer />
           {valide && <form action={reglerAgents.bind(null, !actifs)}><button className="bouton">{actifs ? "Mettre les agents en pause" : "Réactiver les agents"}</button></form>}
-          <span className="discret">{actifs ? "Les brouillons de la semaine suivante arrivent chaque jeudi." : "Agents en pause : aucun brouillon automatique."} Textes : {iaBranchee() ? "rédigés par l'IA." : "modèles prêts à l'emploi."}</span>
+          <span className="discret">{actifs ? "Les brouillons de la semaine suivante arrivent chaque jeudi." : "Agents en pause : aucun brouillon automatique."} {claude?.relie ? "Claude réécrit ensuite chaque texte, sauf ceux que vous avez déjà corrigés." : "Textes : modèles prêts à l'emploi."}</span>
         </div>
       )}
 
