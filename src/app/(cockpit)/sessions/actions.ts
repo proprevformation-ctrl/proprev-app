@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { garantirAcces, lienEspace } from "@/lib/acces";
 import { moi, peutEcrire } from "@/lib/auth";
-import { ajouterJours } from "@/lib/dates";
+import { ajouterJours, joursFeries } from "@/lib/dates";
 import { champ } from "@/lib/format";
 import { journaliser } from "@/lib/journal";
 import { envoyerMail } from "@/lib/mail";
@@ -20,22 +20,30 @@ function retour(id: string, type: "erreur" | "ok", texte: string): never {
   redirect(`/sessions/${id}?${type}=${encodeURIComponent(texte)}`);
 }
 
+/** Demi-journées d'une période, selon les jours de la semaine et les horaires cochés dans le formulaire. */
+function demiJournees(f: FormData, debut: string, fin: string): { erreur: string } | { seances: { date: string; debut: string; fin: string }[] } {
+  if (fin < debut) return { erreur: "Le dernier jour doit être après le premier jour." };
+  const demi = [["matin_debut", "matin_fin"], ["aprem_debut", "aprem_fin"]].map(([a, b]) => [champ(f, a), champ(f, b)]).filter((x): x is [string, string] => Boolean(x[0] && x[1]));
+  if (!demi.length) return { erreur: "Indiquez au moins un horaire de demi-journée." };
+  if (demi.some(([a, b]) => b <= a)) return { erreur: "Un horaire de fin doit être après son horaire de début." };
+  const jours = f.getAll("jours").map(Number), feries = f.get("feries") === "on";
+  const seances: { date: string; debut: string; fin: string }[] = [];
+  for (let j = debut; j <= fin; j = ajouterJours(j, 1)) {
+    if (!jours.includes(new Date(j + "T00:00:00Z").getUTCDay()) || (!feries && joursFeries(Number(j.slice(0, 4))).includes(j))) continue;
+    demi.forEach(([a, b]) => seances.push({ date: j, debut: a, fin: b }));
+    if (seances.length > 800) return { erreur: "La période est trop longue. Créez les demi-journées en plusieurs fois." };
+  }
+  return seances.length ? { seances } : { erreur: "Aucun jour ne correspond : vérifiez les dates et les jours de la semaine." };
+}
+
 export async function creerSession(f: FormData) {
   const { m, sb } = await gestion();
   const debut = champ(f, "date_debut"), fin = champ(f, "date_fin"), intitule = champ(f, "intitule");
   const refus = (t: string): never => redirect(`/sessions?erreur=${encodeURIComponent(t)}`);
   if (!intitule || !debut || !fin) return refus("Intitulé et dates sont obligatoires.");
-  if (fin < debut) return refus("Le dernier jour doit être après le premier jour.");
-  const demi = [["matin_debut", "matin_fin"], ["aprem_debut", "aprem_fin"]].map(([a, b]) => [champ(f, a), champ(f, b)]).filter((x): x is [string, string] => Boolean(x[0] && x[1]));
-  if (!demi.length) return refus("Indiquez au moins un horaire de demi-journée.");
-  if (demi.some(([a, b]) => b <= a)) return refus("Un horaire de fin doit être après son horaire de début.");
-  const seances: { date: string; debut: string; fin: string }[] = [];
-  for (let j = debut; j <= fin; j = ajouterJours(j, 1)) {
-    const jourSemaine = new Date(j + "T00:00:00Z").getUTCDay();
-    if ((jourSemaine === 0 || jourSemaine === 6) && f.get("weekend") !== "on") continue;
-    demi.forEach(([a, b]) => seances.push({ date: j, debut: a, fin: b }));
-    if (seances.length > 400) return refus("La session est trop longue. Créez-la en plusieurs périodes.");
-  }
+  const p = demiJournees(f, debut, fin);
+  if ("erreur" in p) return refus(p.erreur);
+  const seances = p.seances;
   const { data, error } = await sb.from("sessions").insert({
     intitule, date_debut: debut, date_fin: fin, lieu: champ(f, "lieu"), distanciel: f.get("distanciel") === "on",
     organisme_id: champ(f, "organisme_id"), formateur_id: champ(f, "formateur_id"), demande_mail: f.get("demande_mail") === "on",
@@ -64,6 +72,33 @@ export async function ajouterSeance(id: string, f: FormData) {
   const { error } = await sb.from("seances").insert({ session_id: id, date: champ(f, "date"), debut: champ(f, "debut"), fin: champ(f, "fin"), formateur_id: champ(f, "formateur_id") });
   if (error) retour(id, "erreur", error.code === "23505" ? "Cette demi-journée existe déjà." : "Vérifiez la date et les horaires.");
   revalidatePath(`/sessions/${id}`);
+}
+
+export async function ajouterPeriode(id: string, f: FormData) {
+  const { m, sb } = await gestion();
+  const du = champ(f, "du"), au = champ(f, "au");
+  if (!du || !au) return retour(id, "erreur", "Indiquez le premier et le dernier jour.");
+  const p = demiJournees(f, du, au);
+  if ("erreur" in p) return retour(id, "erreur", p.erreur);
+  const { data, error } = await sb.from("seances").upsert(p.seances.map((s) => ({ ...s, session_id: id })), { onConflict: "session_id,date,debut", ignoreDuplicates: true }).select("id");
+  if (error) return retour(id, "erreur", error.message);
+  await journaliser(sb, m.id, "session", id, "demi-journées créées", { du, au, nombre: data.length });
+  retour(id, "ok", `${data.length} demi-journée(s) créée(s).${data.length < p.seances.length ? " Les autres existaient déjà." : ""}`);
+}
+
+/** Retire les demi-journées d'une période, sauf celles qui ont une signature (même annulée) ou une feuille papier. */
+export async function supprimerPeriode(id: string, f: FormData) {
+  const { m, sb } = await gestion();
+  const du = champ(f, "du"), au = champ(f, "au");
+  if (!du || !au) return retour(id, "erreur", "Indiquez le premier et le dernier jour.");
+  const { data } = await sb.from("seances").select("id, emargements(id), documents_session(id)").eq("session_id", id).gte("date", du).lte("date", au).is("cloturee_le", null);
+  const libres = (data ?? []).filter((x) => !x.emargements.length && !x.documents_session.length).map((x) => x.id);
+  for (let i = 0; i < libres.length; i += 100) {
+    const { error } = await sb.from("seances").delete().in("id", libres.slice(i, i + 100));
+    if (error) return retour(id, "erreur", "Une signature vient d'arriver. Rechargez la page et recommencez.");
+  }
+  await journaliser(sb, m.id, "session", id, "demi-journées supprimées", { du, au, nombre: libres.length });
+  retour(id, "ok", `${libres.length} demi-journée(s) supprimée(s). Celles qui ont une signature ou une feuille sont gardées.`);
 }
 
 export async function supprimerSeance(id: string, seance: string) {
