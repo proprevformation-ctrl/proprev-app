@@ -57,7 +57,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 6. Exécuter `supabase/migrations/0003_emargement_espaces_lms.sql` (émargement, espaces, cours en ligne), avant de déployer le code qui l'utilise.
 7. Exécuter `supabase/migrations/0010_numero_facture.sql`.
 8. Équipe IA : exécuter `supabase/migrations/0020_equipe_ia.sql` avant de déployer. `ANTHROPIC_API_KEY` est facultative : sans elle, les agents utilisent des modèles de mails et la rédaction à la demande est coupée.
-9. Bilan annuel : exécuter `supabase/migrations/0040_bpf.sql` avant de déployer le code qui l'utilise.
+9. Bilan annuel : exécuter `supabase/migrations/0060_bpf.sql` avant de déployer le code qui l'utilise.
 
 ## LinkedIn, Facebook et vivier
 
