@@ -26,6 +26,15 @@ LinkedIn : 80 à 150 mots, 3 mots-dièse au plus à la fin. Facebook : 50 à 100
 Appuie-toi uniquement sur les faits fournis. Si une information manque (date, prix, places, taux de réussite, témoignage), n'en parle pas : ces textes engagent l'organisme, et une publicité de formation trompeuse est interdite par le Code du travail.
 Ne parle ni du CPF, ni de gratuité ou de prise en charge totale, ni de garantie d'emploi ou de réussite. Adresse-toi à tout le monde, sans critère d'âge ni de sexe.`;
 
+/** Tout ce qu'un texte a le droit d'affirmer sur ce sujet. */
+export function faitsUtilisables(a: Agent, s: Sujet) {
+  return [
+    ...s.faits,
+    ...(s.titre ? [`Métiers visés : ${s.titre.metiers}`, `Compétences : ${s.titre.competences.join(" ; ")}`, ...(s.titre.acces ? [`Accès : ${s.titre.acces}`] : [])] : []),
+    ...(a.cible === "formateurs" ? [`Profil de formateur recherché : ${s.profilFormateur}. Indépendant ou salarié.`] : []),
+  ];
+}
+
 async function redigerParIA(a: Agent, s: Sujet, angle: string, precedents: string[]) {
   const client = new Anthropic({ timeout: 45_000, maxRetries: 1 });
   const r = await client.beta.messages.parse({
@@ -41,8 +50,7 @@ async function redigerParIA(a: Agent, s: Sujet, angle: string, precedents: strin
         `Objectif : ${a.mission}.`,
         `Sujet : ${s.nom}.`,
         `Angle : ${angle}.`,
-        a.cible === "formateurs" ? `Profil de formateur recherché : ${s.profilFormateur}. Indépendant ou salarié.` : "",
-        `Faits utilisables :\n${s.faits.map((f) => "- " + f).join("\n")}${s.titre ? `\n- Métiers visés : ${s.titre.metiers}\n- Compétences : ${s.titre.competences.join(" ; ")}${s.titre.acces ? `\n- Accès : ${s.titre.acces}` : ""}` : ""}`,
+        `Faits utilisables :\n${faitsUtilisables(a, s).map((f) => "- " + f).join("\n")}`,
         `Lien LinkedIn : ${lienFormulaire(a, "linkedin")}\nLien Facebook : ${lienFormulaire(a, "facebook")}`,
         precedents.length ? `Publications récentes, à ne pas répéter :\n${precedents.map((p) => `<publication>${p}</publication>`).join("\n")}` : "",
       ].filter(Boolean).join("\n\n"),

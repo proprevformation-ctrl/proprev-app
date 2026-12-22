@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { deposerReponse, questionsATraiter, ReponseQuestion } from "@/lib/assistant/travail";
+import { deposerPosts, PostRendu, postsAFaire } from "@/lib/communication/travail";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Mail } from "./regles";
 
@@ -13,7 +14,8 @@ type Entreprise = { id: string; nom: string; siret: string | null; activite: str
 /** Ce que Claude doit écrire. Aucun destinataire, contact, apprenant ni note interne n'en sort. Les questions du personnel partent avec des passages du dossier Drive de l'assistant. */
 export async function travailAFaire() {
   const sb = supabaseAdmin();
-  const [mails, reglages, affaires] = await Promise.all([
+  const [posts, mails, reglages, affaires] = await Promise.all([
+    postsAFaire(sb),
     sb.from("propositions_ia").select("id, agent, statut, titre, consigne, contenu").eq("type", "mail").eq("redige_par", "regles")
       .in("statut", ["a_rediger", "a_valider"]).not("consigne", "is", null).order("statut").order("priorite").order("created_at").limit(100),
     sb.from("agents_ia").select("code").eq("actif", false),
@@ -41,6 +43,7 @@ export async function travailAFaire() {
     }),
     fiches: [...prospects.values()].filter((e) => !connues.has(`fiche:${e.id}`)).slice(0, MAX_FICHES)
       .map(({ id, ...e }) => ({ entreprise_id: id, ...e })),
+    posts,
   };
 }
 
@@ -51,6 +54,7 @@ export const Rendu = z.object({
     entreprise_id: z.guid(), texte: z.string().trim().min(20).max(3000),
     sources: z.array(z.url({ protocol: /^https?$/ }).max(500)).min(1).max(8),
   })).max(20).default([]),
+  posts: z.array(PostRendu).max(20).default([]),
 });
 
 /** Range les textes de Claude parmi les propositions à valider. Rien n'est envoyé, et le destinataire ne vient jamais de Claude. */
@@ -92,6 +96,10 @@ export async function deposer(r: z.infer<typeof Rendu>) {
     if (error || !data.length) refus.push(`${f.entreprise_id} : ${error?.message ?? "fiche déjà faite"}`);
     else acceptes++;
   }
+
+  const posts = await deposerPosts(sb, r.posts);
+  acceptes += posts.acceptes;
+  refus.push(...posts.refus);
 
   await sb.from("executions_ia").insert({ agent: "claude_abonnement", propositions: acceptes, erreur: refus.length ? refus.join(" ; ").slice(0, 500) : null });
   return { acceptes, refus };
