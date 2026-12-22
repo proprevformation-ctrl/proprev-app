@@ -12,7 +12,7 @@ export function lienSignature(jeton: string) {
 
 /** Les polices PDF standard ne couvrent que l'alphabet latin : on remplace le reste pour ne pas faire échouer la signature. */
 const AUTORISES = new Set("’‘“”–—€…•œŒ".split(""));
-function latin(t: string) {
+export function latin(t: string) {
   return Array.from(t).map((c) => {
     if (/\s/.test(c)) return " ";
     if (c.charCodeAt(0) <= 255 || AUTORISES.has(c)) return c;
