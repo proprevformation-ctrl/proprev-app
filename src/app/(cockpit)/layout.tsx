@@ -1,5 +1,5 @@
 import Nav from "@/components/Nav";
-import { moi } from "@/lib/auth";
+import { moi, peutEcrire } from "@/lib/auth";
 import { ROLES } from "@/lib/format";
 import { deconnexion } from "../connexion/actions";
 
@@ -18,6 +18,7 @@ export default async function CockpitLayout({ children }: LayoutProps<"/">) {
     { href: "/veille", label: "Veille réglementaire" },
     { href: "/mails", label: "Mails programmés" },
     { href: "/signatures", label: "Signatures" },
+    ...(peutEcrire(m.role, "tout") ? [{ href: "/import", label: "Importer des données" }] : []),
     ...(m.role === "direction" ? [{ href: "/equipe", label: "Équipe et accès" }] : []),
   ];
   return (
