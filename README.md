@@ -10,10 +10,18 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Écran | Rôle |
 | --- | --- |
 | Tableau de bord | Ce qui demande une action : dépôts urgents, tâches en retard, dossiers en attente, mails et signatures |
+| Équipe IA | Agents PDC et alternance, comptes OPCO, administratif, commercial, facturation, Qualiopi : ils préparent mails et tâches, une personne valide ; recherche d'entreprises dans l'annuaire officiel ; rédaction à la demande |
+| Fiche de dépôt | Toutes les informations d'un dossier à recopier sur l'espace du financeur, avec ce qui manque |
 | Entreprises | Fiches clients, contacts avec consentement de prospection, dossiers et affaires liés |
 | Affaires | Pipeline commercial en colonnes, prochaine action datée, valeur pondérée |
+| LinkedIn et Facebook | Quatre agents rédigent les posts de la semaine (candidats, entreprises d'accueil, formations obligatoires, formateurs) ; contrôle automatique, validation humaine obligatoire, envoi par Buffer ou copie à la main |
+| Vivier | Demandes reçues par les formulaires publics `/rejoindre/alternant`, `/rejoindre/entreprise` et `/rejoindre/formateur` ; un clic crée la fiche |
 | Dossiers et financements | Un dossier par financement, contrôles automatiques avant dépôt et avant facture, apprenants, tâches |
 | Facturation | Numérotation unique FA-AAAA-NNN tirée par la base, visible seulement par direction et gestion |
+| Sessions et émargement | Une séance par demi-journée ; signature par QR code tournant, lien personnel par mail, appareil du formateur ou feuille papier scannée ; clôture figée ; feuille PDF avec preuves |
+| Espaces personnels | Lien propre à chaque apprenant et formateur : signer, tenir la séance, cours, documents (`/espace/…`, sans compte) |
+| Formateurs | Coordonnées, statut, SIRET et NDA |
+| Cours en ligne | Leçons texte, vidéo, PDF et quiz ; temps mesuré par le serveur ; relevé d'activité PDF (pas de SCORM) |
 | Tâches | Une personne, une date, un statut |
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
@@ -46,8 +54,19 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
    `insert into profils (id, nom, email, role) values ('<id du compte>', 'Nom', 'email', 'direction');`
 4. Importer ce dépôt dans Vercel et saisir les variables de `.env.example`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
-6. Exécuter `supabase/migrations/0010_numero_facture.sql`.
-7. Exécuter `supabase/migrations/0020_bpf.sql` (bilan annuel), avant de déployer le code qui l'utilise.
+6. Exécuter `supabase/migrations/0003_emargement_espaces_lms.sql` (émargement, espaces, cours en ligne), avant de déployer le code qui l'utilise.
+7. Exécuter `supabase/migrations/0010_numero_facture.sql`.
+8. Équipe IA : exécuter `supabase/migrations/0020_equipe_ia.sql` avant de déployer. `ANTHROPIC_API_KEY` est facultative : sans elle, les agents utilisent des modèles de mails et la rédaction à la demande est coupée.
+9. Bilan annuel : exécuter `supabase/migrations/0040_bpf.sql` avant de déployer le code qui l'utilise.
+
+## LinkedIn, Facebook et vivier
+
+1. Exécuter `supabase/migrations/0030_communication.sql`.
+2. Publication automatique : relier les pages dans Buffer (offre gratuite), puis saisir `BUFFER_API_KEY` dans Vercel. Sans clé, on copie le post validé.
+3. Rédaction par l'IA : saisir `ANTHROPIC_API_KEY` dans Vercel. Sans clé, les modèles de `src/lib/communication/modeles.ts` sont utilisés.
+
+L'envoi et la préparation du jeudi passent par la tâche des mails (`/api/cron/mails`). Les faits autorisés sont dans `src/data/communication.ts` : n'y ajouter que des informations vérifiées.
+Pas de robot sur LinkedIn (messages, invitations, lecture de profils) : ses règles l'interdisent et la page peut être fermée.
 
 ## Développement
 

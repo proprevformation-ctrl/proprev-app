@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { NSF } from "@/data/nsf";
 import { moi, peutEcrire } from "@/lib/auth";
 import { anneeDepot, lignesCerfa, LIGNES_C, OBJECTIFS_F3, ORDRE_C, PUBLICS_F1, SOUS_TRAITANCES } from "@/lib/bpf";
-import { lireBpf } from "@/lib/bpfDonnees";
+import { heuresFormateurs, lireBpf } from "@/lib/bpfDonnees";
 import { aujourdhuiParis } from "@/lib/dates";
 import { dateFr, euros } from "@/lib/format";
 import { supabaseServeur } from "@/lib/supabase/server";
@@ -27,6 +27,7 @@ export default async function FicheBpf({ params, searchParams }: PageProps<"/bpf
   const { data: dossiers } = !depose && b.orphelines.length
     ? await sb.from("dossiers").select("id, reference, numero_financeur, entreprises(nom)").order("created_at", { ascending: false }).limit(1000)
     : { data: [] };
+  const signees = depose ? null : await heuresFormateurs(sb, ex);
   const bloquants = b.alertes.filter((a) => a.niveau === "bloquant");
   const v = (k: keyof typeof ex) => (ex[k] ?? "") as string | number;
   return (
@@ -95,7 +96,7 @@ export default async function FicheBpf({ params, searchParams }: PageProps<"/bpf
                   <legend><Link href={`/dossiers/${d.id}`}>{d.nom}</Link> <Etat pret={d.complet} confirme={d.confirme} />{d.surDeuxExercices && <> <span className="pastille info">Sur deux exercices</span></>}</legend>
                   {d.detail && <p className="plein discret">{d.detail}</p>}
                   <label>Stagiaires<input name={`nb_${d.id}`} type="number" min={0} defaultValue={d.nb_stagiaires ?? ""} /></label>
-                  <label>Heures suivies, tous stagiaires réunis<input name={`heures_${d.id}`} type="number" min={0} step="0.01" defaultValue={d.heures_stagiaires ?? ""} /></label>
+                  <label>Heures suivies, tous stagiaires réunis<input name={`heures_${d.id}`} type="number" min={0} step="0.01" defaultValue={d.heures_stagiaires ?? ""} />{d.heures_signees != null && <span>Signées dans le Cockpit : {nb(d.heures_signees)} h</span>}</label>
                   <label>Dont stagiaires formés à distance<input name={`distance_${d.id}`} type="number" min={0} defaultValue={d.nb_distance ?? ""} /></label>
                   <label>Qui sont-ils ?<select name={`public_${d.id}`} defaultValue={d.type_stagiaire ?? ""}><option value="">À choisir</option><Options liste={PUBLICS_F1} /></select></label>
                   <label>Objectif<select name={`objectif_${d.id}`} defaultValue={d.objectif ?? ""}><option value="">À choisir</option><Options liste={OBJECTIFS_F3} /></select></label>
@@ -114,6 +115,7 @@ export default async function FicheBpf({ params, searchParams }: PageProps<"/bpf
           <label>Total des charges liées à la formation (€)<input name="charges_total" type="number" min={0} step="0.01" defaultValue={v("charges_total")} /></label>
           <label>Dont salaires des formateurs, compte 6411 (€)<input name="salaires_formateurs" type="number" min={0} step="0.01" defaultValue={v("salaires_formateurs")} /></label>
           <label>Dont achats et honoraires de formation, comptes 604 et 6226 (€)<input name="achats_formation" type="number" min={0} step="0.01" defaultValue={v("achats_formation")} /></label>
+          {signees && signees.heuresInternes + signees.heuresExternes > 0 && <p className="plein discret">Signé dans le Cockpit pendant l&apos;exercice : {signees.internes} salarié(s) pour {nb(signees.heuresInternes)} h, {signees.externes} prestataire(s) pour {nb(signees.heuresExternes)} h. Ajoutez les séances émargées ailleurs.</p>}
           <label>Formateurs salariés, nombre<input name="formateurs_internes" type="number" min={0} defaultValue={v("formateurs_internes")} /></label>
           <label>Formateurs salariés, heures de face-à-face<input name="heures_internes" type="number" min={0} step="0.01" defaultValue={v("heures_internes")} /></label>
           <label>Formateurs prestataires, nombre<input name="formateurs_externes" type="number" min={0} defaultValue={v("formateurs_externes")} /></label>

@@ -2,14 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { moi } from "@/lib/auth";
 import { supabaseServeur } from "@/lib/supabase/server";
+import { heureParis } from "@/lib/dates";
 import { champ } from "@/lib/format";
-
-/** Les dates saisies sont à l'heure de Paris : on les convertit en instant UTC. */
-function heureParis(local: string) {
-  const essai = new Date(local + ":00Z");
-  const decalage = new Date(essai.toLocaleString("en-US", { timeZone: "Europe/Paris" })).getTime() - new Date(essai.toLocaleString("en-US", { timeZone: "UTC" })).getTime();
-  return new Date(essai.getTime() - decalage).toISOString();
-}
 
 export async function programmerMail(_e: { message?: string; erreur?: string } | undefined, f: FormData) {
   const m = await moi();

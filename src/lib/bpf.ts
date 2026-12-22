@@ -69,7 +69,7 @@ export type Saisie = {
 export type Dossier = {
   id: string; reference: string | null; type: string; statut: string; date_debut: string | null; date_fin: string | null;
   organisme_id: string | null; entreprise: string | null; intitule: string | null; duree_heures: number | null; certification: string | null;
-  distanciel: boolean; nb_apprenants: number; saisie: Saisie | null;
+  distanciel: boolean; nb_apprenants: number; emargement?: { heures: number; complet: boolean } | null; saisie: Saisie | null;
 };
 export type Facture = {
   id: string; numero: string; date_facture: string; payeur: string | null; montant_ht: number; canal: string; statut: string;
@@ -77,7 +77,7 @@ export type Facture = {
   dossier: { id: string; reference: string | null; type: string; organisme_id: string | null; entreprise: string | null; date_debut: string | null; date_fin: string | null; recue: boolean } | null;
 };
 
-export type LigneDossier = Saisie & { id: string; nom: string; detail: string; confirme: boolean; complet: boolean; surDeuxExercices: boolean };
+export type LigneDossier = Saisie & { id: string; nom: string; detail: string; confirme: boolean; complet: boolean; surDeuxExercices: boolean; heures_signees: number | null };
 export type LigneFacture = { id: string; numero: string; date: string; payeur: string; total: number; montant: number; ligne: string | null; confirme: boolean; dansExercice: boolean; surDeuxExercices: boolean; montant_autre: number | null; annee_autre: number | null };
 export type Compte = { stagiaires: number; heures: number };
 export type Alerte = { niveau: "bloquant" | "attention"; texte: string; lien?: string };
@@ -123,7 +123,8 @@ export function proposerDossier(d: Dossier, ex: Pick<Exercice, "debut" | "fin">)
   return {
     nb_stagiaires: nb,
     nb_distance: d.distanciel ? nb : 0,
-    heures_stagiaires: entier && nb && d.duree_heures ? nb * d.duree_heures : null,
+    // heures signées si toutes les séances sont clôturées ; sinon heures prévues
+    heures_stagiaires: d.emargement?.complet && d.emargement.heures > 0 ? d.emargement.heures : entier && nb && d.duree_heures ? nb * d.duree_heures : null,
     type_stagiaire: publics[d.type] ?? (d.type === "autofinancement" ? (d.entreprise ? "a" : "d") : null),
     // un titre RNCP demande son niveau : on laisse la personne choisir
     objectif: /^RS\b/.test(cert) ? "b" : cert.startsWith("RNCP") || d.type === "alternance" || d.type === "contrat_pro" ? null : cert === "" || cert === "AUCUNE" ? "d" : null,
@@ -206,7 +207,7 @@ export function calculerBpf(ex: Exercice, dossiers: Dossier[], factures: Facture
     };
     // pour une formation reçue en sous-traitance, seul le cadre G compte : ni public, ni objectif, ni spécialité
     const complet = v.nb_stagiaires != null && v.heures_stagiaires != null && (v.sous_traitance === "recue" || !!(v.type_stagiaire && v.objectif && v.specialite));
-    ld.push({ ...v, id: d.id, nom, detail: [d.entreprise, d.intitule].filter(Boolean).join(" · "), confirme: !!s, complet, surDeuxExercices: deborde(d.date_debut, d.date_fin) });
+    ld.push({ ...v, id: d.id, nom, detail: [d.entreprise, d.intitule].filter(Boolean).join(" · "), confirme: !!s, complet, surDeuxExercices: deborde(d.date_debut, d.date_fin), heures_signees: d.emargement?.heures ?? null });
     if (!complet) continue;
     const nb = n0(v.nb_stagiaires), h = n0(v.heures_stagiaires);
     if (v.sous_traitance === "recue") { ajouter(g, nb, h); continue; }
