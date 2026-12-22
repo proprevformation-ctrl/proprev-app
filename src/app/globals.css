@@ -114,3 +114,8 @@ dl.fiche dd { margin: 0; }
 .essentiel { margin: 0; display: grid; gap: 4px; }
 .essentiel dt { font-weight: 700; }
 .essentiel dd { margin: 0 0 8px; }
+
+/* Équipe IA */
+.proposition { display: grid; gap: 8px; }
+.liste { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+summary { cursor: pointer; }

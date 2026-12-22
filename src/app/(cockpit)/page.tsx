@@ -7,12 +7,13 @@ export default async function TableauDeBord() {
   const m = await moi();
   const sb = await supabaseServeur();
   const aujourdHui = new Date().toISOString().slice(0, 10);
-  const [dossiers, taches, mails, signatures, affaires] = await Promise.all([
+  const [dossiers, taches, mails, signatures, affaires, propositions] = await Promise.all([
     sb.from("dossiers").select("id, statut, date_debut, date_depot"),
     sb.from("taches").select("id, titre, echeance, priorite, statut, responsable").neq("statut", "fait").order("echeance", { nullsFirst: false }),
     sb.from("mails_programmes").select("id, destinataire, sujet, envoyer_le, statut").in("statut", ["programme", "erreur"]).order("envoyer_le").limit(5),
     sb.from("signatures").select("id, titre, signataire_nom, created_at").eq("statut", "en_attente").order("created_at").limit(5),
     sb.from("affaires").select("id, etape, prochaine_date").not("etape", "in", "(gagnee,perdue)"),
+    sb.from("propositions_ia").select("id", { count: "exact" }).eq("statut", "a_valider").limit(1),
   ]);
   const D = dossiers.data ?? [];
   const T = taches.data ?? [];
@@ -33,6 +34,7 @@ export default async function TableauDeBord() {
         <p>Ce qui demande une action aujourd&apos;hui.</p>
       </div>
       <div className="kpis">
+        {!!propositions.count && <Link className="kpi warn" href="/equipe-ia"><b>{propositions.count}</b><span>propositions de l&apos;équipe IA à valider</span></Link>}
         <Link className={"kpi " + (urgentsDepot ? "crit" : "ok")} href="/dossiers?statut=a_preparer"><b>{urgentsDepot}</b><span>dossiers à déposer, formation dans moins de 15 jours</span></Link>
         <Link className={"kpi " + (enRetard.length ? "crit" : "ok")} href="/taches"><b>{enRetard.length}</b><span>tâches en retard</span></Link>
         <Link className="kpi warn" href="/dossiers?statut=en_analyse"><b>{compte("depose") + compte("en_analyse")}</b><span>dossiers en attente du financeur</span></Link>

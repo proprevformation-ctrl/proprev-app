@@ -31,3 +31,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Distinguer ce qui est en vigueur (`en_vigueur`) d'un projet ou d'une annonce (`a_suivre`).
 - Écrire court, en français simple, avec une action à faire. Garder 20 actualités au plus.
 - Toujours passer par une pull request : Prince valide avant la mise en ligne.
+
+## Équipe IA
+
+- Fiches de poste dans `src/data/agents.ts`, règles dans `src/lib/agents/regles.ts` (fonctions pures : pas de base, pas d'IA), passage dans `src/lib/agents/passage.ts`, appels à Claude dans `src/lib/agents/claude.ts` et nulle part ailleurs.
+- Un agent ajoute des lignes dans `propositions_ia`. Il n'envoie rien, ne modifie rien et ne supprime rien : seule une personne valide.
+- Interdit : noter, classer ou écarter un candidat ou un apprenant (usage à haut risque du règlement européen sur l'IA, annexe III).
+- Ne jamais transmettre à Claude un nom d'apprenant, un e-mail, un téléphone ou les notes d'un dossier.
+- `cle` doit rester stable tant que la situation n'a pas changé, sinon une proposition refusée revient chaque jour.

@@ -5,6 +5,7 @@ import { moi } from "@/lib/auth";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { champ } from "@/lib/format";
 import { journaliser } from "@/lib/journal";
+import { chercherSiret } from "@/lib/annuaire";
 
 function valeurs(f: FormData) {
   const eff = champ(f, "effectif");
@@ -17,6 +18,7 @@ function valeurs(f: FormData) {
     activite: champ(f, "activite"),
     apporteur: champ(f, "apporteur"),
     compte_opco: champ(f, "compte_opco"),
+    idcc: champ(f, "idcc"),
     adresse: champ(f, "adresse"),
     notes: champ(f, "notes"),
   };
@@ -51,4 +53,22 @@ export async function ajouterContact(entrepriseId: string, f: FormData) {
     telephone: champ(f, "telephone"), consentement_prospection: f.get("consentement") === "on",
   });
   revalidatePath(`/entreprises/${entrepriseId}`);
+}
+
+/** Remplit les champs vides de la fiche avec l'annuaire officiel. Ne remplace jamais une valeur saisie. */
+export async function completerDepuisAnnuaire(id: string): Promise<{ message?: string; erreur?: string }> {
+  const m = await moi();
+  const sb = await supabaseServeur();
+  const { data: e } = await sb.from("entreprises").select("siret, adresse, activite, dirigeant, idcc").eq("id", id).maybeSingle();
+  const siret = e?.siret?.replace(/\s/g, "") ?? "";
+  if (!e || !/^\d{14}$/.test(siret)) return { erreur: "Saisissez d'abord un SIRET de 14 chiffres dans la fiche." };
+  let f;
+  try { f = await chercherSiret(siret); } catch { return { erreur: "L'annuaire officiel ne répond pas. Réessayez plus tard." }; }
+  if (!f) return { erreur: "Ce SIRET n'est pas dans l'annuaire officiel." };
+  const v = { adresse: e.adresse ?? f.adresse, activite: e.activite ?? f.activite, dirigeant: e.dirigeant ?? f.dirigeant, idcc: e.idcc ?? f.idcc };
+  const { error } = await sb.from("entreprises").update({ ...v, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) return { erreur: error.message };
+  await journaliser(sb, m.id, "entreprise", id, "complétée par l'annuaire officiel");
+  revalidatePath(`/entreprises/${id}`);
+  return { message: `Fiche complétée d'après ${f.nom}. Vérifiez que c'est la bonne entreprise.` };
 }

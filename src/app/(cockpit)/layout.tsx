@@ -7,6 +7,7 @@ export default async function CockpitLayout({ children }: LayoutProps<"/">) {
   const m = await moi();
   const liens = [
     { href: "/", label: "Tableau de bord" },
+    ...(m.role !== "formateur" ? [{ href: "/equipe-ia", label: "Équipe IA" }] : []),
     { groupe: "Clients" },
     { href: "/entreprises", label: "Entreprises" },
     { href: "/affaires", label: "Affaires" },

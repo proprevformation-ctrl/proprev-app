@@ -3,7 +3,9 @@ import { STATUTS_DOSSIER, TYPES_DOSSIER } from "@/lib/format";
 type Opt = { id: string; nom: string };
 type D = Partial<Record<string, string | number | null>>;
 
-export default function ChampsDossier({ d = {}, entreprises, organismes }: { d?: D; entreprises: Opt[]; organismes: Opt[] }) {
+export default function ChampsDossier({ d = {}, entreprises, organismes, formations, formation }: {
+  d?: D; entreprises: Opt[]; organismes: Opt[]; formations: { intitule: string }[]; formation?: { intitule: string; duree_heures: number | null } | null;
+}) {
   const v = (k: string) => (d[k] ?? "") as string;
   return (
     <>
@@ -22,6 +24,9 @@ export default function ChampsDossier({ d = {}, entreprises, organismes }: { d?:
       <label>Type de financement
         <select name="type" defaultValue={v("type") || "pdc"}>{Object.entries(TYPES_DOSSIER).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       </label>
+      <label>Formation (choisir ou écrire un nouvel intitulé)<input name="formation" list="formations" defaultValue={formation?.intitule} /></label>
+      <datalist id="formations">{formations.map((x) => <option key={x.intitule} value={x.intitule} />)}</datalist>
+      <label>Durée en heures (nouvelle formation)<input name="duree_heures" type="number" step="0.5" min={0} defaultValue={formation?.duree_heures ?? ""} /></label>
       <label>Financeur<input name="financeur" defaultValue={v("financeur")} placeholder="AKTO, OPCO EP, France Travail, CDC…" /></label>
       <label>Référence interne<input name="reference" defaultValue={v("reference")} /></label>
       <label>N° de dossier chez le financeur<input name="numero_financeur" defaultValue={v("numero_financeur")} /></label>

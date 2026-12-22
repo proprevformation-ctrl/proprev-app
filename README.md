@@ -10,6 +10,8 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Écran | Rôle |
 | --- | --- |
 | Tableau de bord | Ce qui demande une action : dépôts urgents, tâches en retard, dossiers en attente, mails et signatures |
+| Équipe IA | Agents PDC et alternance, comptes OPCO, administratif, commercial, facturation, Qualiopi : ils préparent mails et tâches, une personne valide ; recherche d'entreprises dans l'annuaire officiel ; rédaction à la demande |
+| Fiche de dépôt | Toutes les informations d'un dossier à recopier sur l'espace du financeur, avec ce qui manque |
 | Entreprises | Fiches clients, contacts avec consentement de prospection, dossiers et affaires liés |
 | Affaires | Pipeline commercial en colonnes, prochaine action datée, valeur pondérée |
 | Dossiers et financements | Un dossier par financement, contrôles automatiques avant dépôt et avant facture, apprenants, tâches |
@@ -44,6 +46,8 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
    `insert into profils (id, nom, email, role) values ('<id du compte>', 'Nom', 'email', 'direction');`
 4. Importer ce dépôt dans Vercel et saisir les variables de `.env.example`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
+
+6. Équipe IA : exécuter `supabase/migrations/0010_equipe_ia.sql` avant de déployer. `ANTHROPIC_API_KEY` est facultative : sans elle, les agents utilisent des modèles de mails et la rédaction à la demande est coupée.
 
 ## Développement
 
