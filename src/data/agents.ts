@@ -8,8 +8,9 @@ export type Agent = {
   mission: string;
   fait: string[];
   humain: string;
-  /** quotidien : passe chaque matin ; demande : quand on le sollicite ; veille : module à part ; a_venir : en construction. */
-  rythme: "quotidien" | "demande" | "veille" | "a_venir";
+  /** quotidien : passe chaque matin ; demande : quand on le sollicite ; module : travaille dans son propre écran (lien) ; a_venir : en construction. */
+  rythme: "quotidien" | "demande" | "module" | "a_venir";
+  lien?: { href: string; label: string };
 };
 
 export const AGENTS: Agent[] = [
@@ -62,7 +63,7 @@ export const AGENTS: Agent[] = [
     humain: "Relire, corriger et valider.",
   },
   {
-    code: "veille", nom: "Agent Veille", rythme: "veille",
+    code: "veille", nom: "Agent Veille", rythme: "module", lien: { href: "/veille", label: "Voir la veille" },
     mission: "Les changements de règles repérés chaque semaine.",
     fait: ["Vérifie les sites officiels chaque lundi", "Propose la mise à jour des fiches"],
     humain: "Valider les changements.",
@@ -74,9 +75,9 @@ export const AGENTS: Agent[] = [
     humain: "Valider la liste avant l'enregistrement.",
   },
   {
-    code: "linkedin", nom: "Agent LinkedIn", rythme: "a_venir",
+    code: "linkedin", nom: "Agents LinkedIn et Facebook", rythme: "module", lien: { href: "/communication", label: "Voir les posts" },
     mission: "Trouver des candidats en alternance et des entreprises d'accueil.",
-    fait: ["Prépare les publications"],
+    fait: ["Rédigent les posts de la semaine", "Contrôlent chaque post avant validation"],
     humain: "Valider les publications et mener les échanges.",
   },
 ];

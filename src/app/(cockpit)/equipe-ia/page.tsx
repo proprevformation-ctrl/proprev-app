@@ -78,7 +78,7 @@ export default async function EquipeIA({ searchParams }: PageProps<"/equipe-ia">
           dossiers={(dossiers?.data ?? []).map((d) => ({ id: d.id, nom: [d.reference || d.numero_financeur || "Sans référence", (d.entreprises as unknown as { nom: string } | null)?.nom].filter(Boolean).join(", ") }))}
           entreprises={entreprises?.data ?? []}
         /> : <p className="vide">L&apos;écriture par l&apos;IA n&apos;est pas encore branchée. Les autres agents travaillent déjà, avec des modèles de mails.</p>}
-        {depense !== null && <p className="discret" style={{ marginTop: 10 }}>Dépense IA du mois : {depense.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} $ sur {PLAFOND_MENSUEL_USD} $. Au plafond, les agents reviennent aux modèles de mails.</p>}
+        {depense !== null && <p className="discret" style={{ marginTop: 10 }}>Dépense IA du mois, hors posts LinkedIn et Facebook : {depense.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} $ sur {PLAFOND_MENSUEL_USD} $. Au plafond, les agents reviennent aux modèles de mails.</p>}
       </section>
 
       <div className="barre" id="a-valider">
@@ -110,7 +110,7 @@ export default async function EquipeIA({ searchParams }: PageProps<"/equipe-ia">
                 {quotidien && <Link className="bouton petit" href={`/equipe-ia?agent=${a.code}#a-valider`}>Ses propositions</Link>}
                 {a.code === "opco" && <Link className="bouton petit" href="/equipe-ia/opco">Accès de Proprev</Link>}
                 {a.code === "prospection" && <Link className="bouton petit" href="/equipe-ia/entreprises">Chercher des entreprises</Link>}
-                {a.rythme === "veille" && <Link className="bouton petit" href="/veille">Voir la veille</Link>}
+                {a.lien && <Link className="bouton petit" href={a.lien.href}>{a.lien.label}</Link>}
                 {quotidien && m.role === "direction" && <form action={reglerAgent.bind(null, a.code, !actif(a.code))}><button className="bouton petit">{actif(a.code) ? "Arrêter" : "Remettre en service"}</button></form>}
               </div>
             </article>
