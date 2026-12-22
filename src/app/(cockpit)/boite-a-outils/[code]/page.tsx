@@ -36,6 +36,7 @@ export default async function FicheDemarche({ params }: PageProps<"/boite-a-outi
           {d.fiabilite === "officiel" ? "Source officielle lue" : "À confirmer auprès du financeur"} · {dateFr(d.verifieLe)}
         </span>
       </div>
+      {d.code === "bpf" && peutEcrire(m.role, "tout") && <p><Link className="bouton principal" href="/bpf">Préparer le BPF dans le Cockpit</Link></p>}
       {d.attention && <div className="message alerte"><b>Attention :</b> {d.attention}</div>}
       {actus.map((a) => (
         <div key={a.titre} className="message alerte"><b>{dateFr(a.date)} : {a.titre}.</b> {a.action} <a href={a.source.url} target="_blank" rel="noreferrer">Source</a></div>
@@ -54,6 +55,12 @@ export default async function FicheDemarche({ params }: PageProps<"/boite-a-outi
           <ul>{d.pieces.map((p) => <li key={p}>{p}</li>)}</ul>
         </section>
       </div>
+      {d.conditions && (
+        <section className="panneau">
+          <h2>À vérifier avant de vous lancer</h2>
+          <ul>{d.conditions.map((c) => <li key={c}>{c}</li>)}</ul>
+        </section>
+      )}
       <section className="panneau">
         <h2>Étapes</h2>
         <p className="discret" style={{ marginBottom: 10 }}>Ces dates sont conseillées, pour garder une marge. Le délai légal ou officiel est indiqué dans « L&apos;essentiel ».</p>
