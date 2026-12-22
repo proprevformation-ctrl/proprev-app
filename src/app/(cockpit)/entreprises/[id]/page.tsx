@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import ChampsEntreprise from "@/components/ChampsEntreprise";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { dateFr, euros, STATUTS_DOSSIER, TYPES_DOSSIER } from "@/lib/format";
+import BoutonAnnuaire from "../BoutonAnnuaire";
 import { ajouterContact, modifierEntreprise } from "../actions";
 
 export default async function FicheEntreprise({ params }: PageProps<"/entreprises/[id]">) {
@@ -55,6 +56,7 @@ export default async function FicheEntreprise({ params }: PageProps<"/entreprise
       </section>
       <details className="panneau">
         <summary><b>Modifier la fiche</b></summary>
+        <BoutonAnnuaire id={id} />
         <form action={modifierEntreprise.bind(null, id)} className="form" style={{ marginTop: 14 }}>
           <ChampsEntreprise e={e} />
           <div className="plein"><button className="bouton principal">Enregistrer</button></div>

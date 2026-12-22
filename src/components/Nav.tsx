@@ -12,7 +12,7 @@ export default function Nav({ liens }: { liens: Lien[] }) {
         "groupe" in l ? (
           <div key={l.groupe} className="groupe">{l.groupe}</div>
         ) : (
-          <Link key={l.href} href={l.href} aria-current={(l.href === "/" ? chemin === "/" : chemin.startsWith(l.href)) ? "page" : undefined}>
+          <Link key={l.href} href={l.href} aria-current={(l.href === "/" ? chemin === "/" : (chemin === l.href || chemin.startsWith(l.href + "/"))) ? "page" : undefined}>
             {l.label}
           </Link>
         ),

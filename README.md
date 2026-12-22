@@ -10,6 +10,8 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Écran | Rôle |
 | --- | --- |
 | Tableau de bord | Ce qui demande une action : dépôts urgents, tâches en retard, dossiers en attente, mails et signatures |
+| Équipe IA | Agents PDC et alternance, comptes OPCO, administratif, commercial, facturation, Qualiopi : ils préparent mails et tâches, une personne valide ; recherche d'entreprises dans l'annuaire officiel ; rédaction à la demande |
+| Fiche de dépôt | Toutes les informations d'un dossier à recopier sur l'espace du financeur, avec ce qui manque |
 | Entreprises | Fiches clients, contacts avec consentement de prospection, dossiers et affaires liés |
 | Affaires | Pipeline commercial en colonnes, prochaine action datée, valeur pondérée |
 | LinkedIn et Facebook | Quatre agents rédigent les posts de la semaine (candidats, entreprises d'accueil, formations obligatoires, formateurs) ; contrôle automatique, validation humaine obligatoire, envoi par Buffer ou copie à la main |
@@ -53,6 +55,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
 6. Exécuter `supabase/migrations/0003_emargement_espaces_lms.sql` (émargement, espaces, cours en ligne), avant de déployer le code qui l'utilise.
 7. Exécuter `supabase/migrations/0010_numero_facture.sql`.
+8. Équipe IA : exécuter `supabase/migrations/0020_equipe_ia.sql` avant de déployer. `ANTHROPIC_API_KEY` est facultative : sans elle, les agents utilisent des modèles de mails et la rédaction à la demande est coupée.
 
 ## LinkedIn, Facebook et vivier
 
