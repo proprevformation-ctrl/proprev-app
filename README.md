@@ -14,6 +14,10 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Affaires | Pipeline commercial en colonnes, prochaine action datée, valeur pondérée |
 | Dossiers et financements | Un dossier par financement, contrôles automatiques avant dépôt et avant facture, apprenants, tâches |
 | Facturation | Numérotation unique FA-AAAA-NNN tirée par la base, visible seulement par direction et gestion |
+| Sessions et émargement | Une séance par demi-journée ; signature par QR code tournant, lien personnel par mail, appareil du formateur ou feuille papier scannée ; clôture figée ; feuille PDF avec preuves |
+| Espaces personnels | Lien propre à chaque apprenant et formateur : signer, tenir la séance, cours, documents (`/espace/…`, sans compte) |
+| Formateurs | Coordonnées, statut, SIRET et NDA |
+| Cours en ligne | Leçons texte, vidéo, PDF et quiz ; temps mesuré par le serveur ; relevé d'activité PDF (pas de SCORM) |
 | Tâches | Une personne, une date, un statut |
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
@@ -44,6 +48,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
    `insert into profils (id, nom, email, role) values ('<id du compte>', 'Nom', 'email', 'direction');`
 4. Importer ce dépôt dans Vercel et saisir les variables de `.env.example`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
+6. Exécuter `supabase/migrations/0003_emargement_espaces_lms.sql` (émargement, espaces, cours en ligne), avant de déployer le code qui l'utilise.
 
 ## Développement
 
