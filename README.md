@@ -23,6 +23,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
 | Boîte à outils | 21 démarches (financements, NDA, Qualiopi, EDOF, RS/RNCP…) : pièces, délais, sources ; un clic crée le dossier et ses tâches datées |
 | Veille réglementaire | Changements récents et action à faire, tenus dans `src/data/veille.json` |
+| Importer des données | Fichier Excel ou texte collé : vérification à blanc, puis création de ce qui manque et complément des cases vides, sans rien écraser |
 | Équipe et accès | Invitation par e-mail, rôles (direction, gestion, commercial, formateur) ; chacun choisit son mot de passe |
 
 L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
@@ -49,6 +50,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 4. Importer ce dépôt dans Vercel et saisir les variables de `.env.example`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
 6. Exécuter `supabase/migrations/0003_emargement_espaces_lms.sql` (émargement, espaces, cours en ligne), avant de déployer le code qui l'utilise.
+7. Exécuter `supabase/migrations/0010_numero_facture.sql`.
 
 ## Développement
 
