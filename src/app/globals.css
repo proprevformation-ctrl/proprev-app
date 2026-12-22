@@ -115,6 +115,17 @@ dl.fiche dd { margin: 0; }
 .essentiel dt { font-weight: 700; }
 .essentiel dd { margin: 0 0 8px; }
 
+/* Communication et vivier */
+.post { display: grid; gap: 12px; }
+.post > summary { cursor: pointer; }
+.post[open] > summary { margin-bottom: 14px; }
+.post .fiche + .form { margin-top: 14px; }
+.cases { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.cases legend { color: var(--muted); font-size: .86rem; padding: 0; margin-bottom: 6px; }
+.form .cases label { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); }
+.cases input[type=checkbox] { width: auto; margin-top: 3px; flex: none; }
+.invisible { position: absolute; left: -9999px; height: 0; overflow: hidden; }
+
 /* Émargement et espaces */
 .pad { width: 100%; height: 200px; border: 1px dashed var(--line); border-radius: 8px; background: #fff; touch-action: none; }
 .qr { width: min(420px, 100%); background: #fff; border-radius: 8px; padding: 8px; }

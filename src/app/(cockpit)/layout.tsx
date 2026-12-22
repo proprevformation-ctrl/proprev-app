@@ -10,6 +10,8 @@ export default async function CockpitLayout({ children }: LayoutProps<"/">) {
     { groupe: "Clients" },
     { href: "/entreprises", label: "Entreprises" },
     { href: "/affaires", label: "Affaires" },
+    ...(m.role !== "formateur" ? [{ href: "/vivier", label: "Vivier" }] : []),
+    { href: "/communication", label: "LinkedIn et Facebook" },
     { groupe: "Formation" },
     { href: "/dossiers", label: "Dossiers et financements" },
     { href: "/sessions", label: "Sessions et émargement" },
