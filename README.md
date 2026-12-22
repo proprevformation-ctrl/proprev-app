@@ -74,7 +74,7 @@ Pas de robot sur LinkedIn (messages, invitations, lecture de profils) : ses règ
 
 1. Exécuter `supabase/migrations/0050_assistant.sql`.
 2. Réponses rédigées : une tâche planifiée Claude, couverte par l'abonnement, traite les questions en attente (`src/lib/assistant/travail.ts`). L'assistant n'appelle jamais l'API payante.
-3. Drive : créer un compte de service Google (API Drive activée), partager le dossier avec son adresse en lecture seule, puis saisir `GOOGLE_COMPTE_EMAIL`, `GOOGLE_COMPTE_CLE` et `DRIVE_DOSSIER_ASSISTANT`. Sans cela, l'assistant s'appuie seulement sur la boîte à outils et la veille.
+3. Drive : créer un compte de service Google (API Drive activée), partager le dossier avec son adresse en lecture seule, puis saisir `GOOGLE_COMPTE_CLE` (le fichier JSON de la clé, collé en entier) et `DRIVE_DOSSIER_ASSISTANT` (identifiant du dossier). Sans cela, l'assistant s'appuie seulement sur la boîte à outils et la veille.
 
 Les fichiers ajoutés, modifiés ou supprimés sont pris en compte à l'ouverture de l'écran et avant chaque recherche. Formats lus : Google Docs, Sheets, Slides, Word, Excel, PDF avec texte.
 Chaque extrait cité est recherché mot pour mot dans les documents (`src/lib/assistant/verdict.ts`) : sans preuve, la réponse n'est pas montrée et la question part à la direction.

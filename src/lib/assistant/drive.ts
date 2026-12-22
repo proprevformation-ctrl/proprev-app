@@ -11,19 +11,30 @@ export type FichierDrive = { id: string; name: string; mimeType: string; modifie
 const DOSSIER = "application/vnd.google-apps.folder";
 const TAILLE_MAX = 15 * 1024 * 1024;
 
-export const driveBranche = () => Boolean(process.env.GOOGLE_COMPTE_EMAIL && process.env.GOOGLE_COMPTE_CLE && process.env.DRIVE_DOSSIER_ASSISTANT);
+/** GOOGLE_COMPTE_CLE accepte le fichier JSON de Google collé en entier (l'adresse y figure), ou la clé seule avec GOOGLE_COMPTE_EMAIL. */
+function compte() {
+  const brut = process.env.GOOGLE_COMPTE_CLE?.trim() ?? "";
+  if (!brut.startsWith("{")) return { email: process.env.GOOGLE_COMPTE_EMAIL, cle: brut.replace(/\\n/g, "\n") };
+  try {
+    const d = JSON.parse(brut) as { client_email?: string; private_key?: string };
+    if (d.client_email && d.private_key) return { email: d.client_email, cle: d.private_key };
+  } catch { /* le message ci-dessous ne doit rien montrer de la clé */ }
+  throw new Error("La clé Google collée est incomplète.");
+}
+
+export const driveBranche = () => Boolean(process.env.GOOGLE_COMPTE_CLE && process.env.DRIVE_DOSSIER_ASSISTANT);
 
 let jeton: { valeur: string; expire: number } | null = null;
 
 async function jetonAcces() {
   if (jeton && jeton.expire > Date.now() + 60_000) return jeton.valeur;
+  const { email, cle } = compte();
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const t = Math.floor(Date.now() / 1000);
   const corps = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({
-    iss: process.env.GOOGLE_COMPTE_EMAIL, scope: "https://www.googleapis.com/auth/drive.readonly",
+    iss: email, scope: "https://www.googleapis.com/auth/drive.readonly",
     aud: "https://oauth2.googleapis.com/token", iat: t, exp: t + 3600,
   })}`;
-  const cle = process.env.GOOGLE_COMPTE_CLE!.replace(/\\n/g, "\n");
   const signature = createSign("RSA-SHA256").update(corps).sign(cle, "base64url");
   const r = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
