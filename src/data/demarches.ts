@@ -22,6 +22,8 @@ export type Demarche = {
   quiDepose: string;
   delai: string;
   montant?: string;
+  /** À vérifier avant de dépenser du temps ou de l'argent dans la démarche. */
+  conditions?: string[];
   pieces: string[];
   etapes: Etape[];
   attention?: string;
@@ -386,15 +388,21 @@ export const DEMARCHES: Demarche[] = [
     resume: "Le bilan annuel obligatoire. Sans lui, la déclaration d'activité tombe.",
     publics: ["organisme"], typeDossier: "autre", financeur: "DREETS",
     quiDepose: "L'organisme, sur Mon Activité Formation",
-    delai: "Chaque année, en général entre le 1er avril et le 31 mai. La date est fixée par le ministère.",
-    pieces: ["Chiffre d'affaires formation par financeur", "Nombre de stagiaires et d'heures", "Heures des formateurs internes et externes"],
+    delai: "Avant le 30 avril de chaque année, pour le dernier exercice comptable clos. En 2026, la saisie était ouverte du 1er avril au 31 mai. Dates 2027 pas encore publiées.",
+    pieces: ["Chiffre d'affaires formation par financeur", "Nombre de stagiaires et d'heures", "Heures des formateurs internes et externes", "Total des charges de formation, salaires des formateurs, achats et honoraires (comptable)"],
     etapes: [
+      { titre: "Ouvrir le bilan dans le Cockpit (menu Bilan annuel)", repere: "lancement", jours: 1 },
       { titre: "Vérifier la date limite de l'année sur Mon Activité Formation", repere: "lancement", jours: 2 },
       { titre: "Rassembler heures, stagiaires et recettes par financeur", repere: "lancement", jours: 14 },
       { titre: "Télédéclarer et archiver l'accusé de réception", repere: "lancement", jours: 28 },
     ],
+    attention: "Obligatoire même sans activité. Un numéro perdu fait aussi perdre Qualiopi.",
     fiabilite: "officiel", verifieLe: V,
-    sources: [{ nom: "DREETS PACA, votre BPF", url: "https://paca.dreets.gouv.fr/votre-bilan-pedagogique-et-financier" }],
+    sources: [
+      { nom: "DREETS PACA, votre BPF", url: "https://paca.dreets.gouv.fr/votre-bilan-pedagogique-et-financier" },
+      { nom: "Notice officielle du formulaire (50199)", url: "https://auvergne-rhone-alpes.dreets.gouv.fr/sites/auvergne-rhone-alpes.dreets.gouv.fr/IMG/pdf/notice_50199_15.pdf" },
+      { nom: "DREETS Nouvelle-Aquitaine, questions fréquentes", url: "https://nouvelle-aquitaine.dreets.gouv.fr/sites/nouvelle-aquitaine.dreets.gouv.fr/IMG/pdf/faq_bpf.pdf" },
+    ],
   },
   {
     code: "cfa", famille: "organisme", titre: "Devenir CFA",
@@ -417,11 +425,44 @@ export const DEMARCHES: Demarche[] = [
     ],
   },
   {
+    code: "partenaire", famille: "organisme", titre: "Préparer à une certification RS ou RNCP existante",
+    resume: "Devenir partenaire habilité d'un certificateur, sans créer votre propre certification. Le plus court chemin pour beaucoup d'organismes.",
+    publics: ["organisme"], typeDossier: "autre", financeur: "Certificateur",
+    quiDepose: "L'organisme, auprès du certificateur (organisme privé, branche ou ministère)",
+    delai: "Fixé par chaque certificateur. Si c'est un ministère, son silence pendant 4 mois vaut accord, sauf règle propre au diplôme.",
+    montant: "Une contrepartie financière peut être prévue dans la convention",
+    conditions: [
+      "La certification est active et sa date de fin laisse le temps de former",
+      "Vous avez les formateurs, le matériel et les lieux demandés par le référentiel",
+      "Le certificateur accepte de nouveaux partenaires",
+    ],
+    pieces: ["Certificat Qualiopi et NDA", "Programme calé sur toutes les compétences du référentiel", "CV et diplômes des formateurs", "Liste des moyens techniques et des locaux", "Convention d'habilitation signée"],
+    etapes: [
+      { titre: "Trouver la certification sur francecompetences.fr et noter sa date de fin", repere: "lancement", jours: 3 },
+      { titre: "Demander au certificateur son dossier de partenariat et ses tarifs", repere: "lancement", jours: 7 },
+      { titre: "Comparer les moyens demandés et les vôtres", repere: "lancement", jours: 15 },
+      { titre: "Envoyer le dossier et faire signer la convention", repere: "lancement", jours: 30 },
+      { titre: "Vérifier que Proprev apparaît comme partenaire sur la fiche France compétences", repere: "lancement", jours: 60 },
+    ],
+    attention: "Utilisez l'intitulé exact de la certification et respectez les durées minimales. Le certificateur peut suspendre l'habilitation. Ne vendez rien avant la signature.",
+    fiabilite: "officiel", verifieLe: V,
+    sources: [
+      { nom: "Décret du 6 juin 2025 sur la certification professionnelle", url: "https://www.francecompetences.fr/app/uploads/2025/09/joe_20250608_0133_0010.pdf" },
+      { nom: "France compétences, notice RS d'octobre 2026", url: "https://www.francecompetences.fr/app/uploads/2026/10/Notice_aide_RS_102026.pdf" },
+    ],
+  },
+  {
     code: "rs", famille: "organisme", titre: "Déposer une certification au Répertoire spécifique (RS)",
     resume: "Faire enregistrer une certification de compétences par France compétences.",
     publics: ["organisme"], typeDossier: "autre", financeur: "France compétences",
     quiDepose: "Le certificateur, en ligne",
     delai: "Pas de délai d'instruction publié dans la notice. Enregistrement pour 5 ans au maximum.",
+    conditions: [
+      "Aucune certification existante ne couvre déjà ce besoin. Sinon, devenez partenaire du certificateur : c'est plus simple.",
+      "La certification porte sur une obligation légale, une compétence transversale ou un complément à un métier, pas sur un métier entier",
+      "Au moins une promotion a déjà été formée et évaluée",
+      "Vous pouvez prouver l'utilité pour les parcours professionnels, avec des courriers d'employeurs",
+    ],
     pieces: ["Formulaire « informations complémentaires » RS", "Kbis de moins de 3 mois", "Bulletin n° 3 de moins de 3 mois", "Note d'opportunité et lettres de soutien", "Référentiel de compétences et d'évaluation", "Procédures de contrôle et organisation des épreuves", "Fichier Excel des promotions", "Projet de parchemin"],
     etapes: [
       { titre: "Vérifier l'opportunité et l'absence de doublon au répertoire", repere: "lancement", jours: 14 },
@@ -431,8 +472,12 @@ export const DEMARCHES: Demarche[] = [
       { titre: "Demander Kbis et bulletin n° 3 juste avant le dépôt", repere: "lancement", jours: 75 },
       { titre: "Déposer en ligne", repere: "lancement", jours: 85 },
     ],
+    attention: "Recopier un référentiel existant ou donner une information fausse suffit pour un refus. Avec les données d'une seule année, l'enregistrement est limité à 3 ans.",
     fiabilite: "officiel", verifieLe: V,
-    sources: [{ nom: "France compétences, notice RS d'octobre 2026", url: "https://www.francecompetences.fr/app/uploads/2026/10/Notice_aide_RS_102026.pdf" }],
+    sources: [
+      { nom: "France compétences, notice RS d'octobre 2026", url: "https://www.francecompetences.fr/app/uploads/2026/10/Notice_aide_RS_102026.pdf" },
+      { nom: "Décret du 6 juin 2025 sur la certification professionnelle", url: "https://www.francecompetences.fr/app/uploads/2025/09/joe_20250608_0133_0010.pdf" },
+    ],
   },
   {
     code: "rncp", famille: "organisme", titre: "Déposer un titre au RNCP",
@@ -440,6 +485,13 @@ export const DEMARCHES: Demarche[] = [
     publics: ["organisme"], typeDossier: "autre", financeur: "France compétences",
     quiDepose: "Le certificateur, en ligne",
     delai: "Pas de délai d'instruction publié dans la notice. Au moins une promotion déjà formée pour une création.",
+    conditions: [
+      "Aucun titre existant ne prépare déjà à ce métier. Sinon, devenez partenaire : c'est plus simple.",
+      "Au moins une promotion est diplômée, et vous savez ce que les personnes sont devenues",
+      "Les emplois occupés correspondent au métier visé, avec un effet réel sur le retour à l'emploi",
+      "Les référentiels tiennent compte de l'écologie, du numérique, de la santé et sécurité au travail et du handicap",
+      "Le titre est découpé en blocs de plusieurs compétences et reste accessible par la VAE",
+    ],
     pieces: ["Formulaire « informations complémentaires » RNCP", "Kbis de moins de 3 mois", "Bulletin n° 3 de moins de 3 mois", "Référentiel d'activités, de compétences et d'évaluation", "Au moins deux procès-verbaux de jury signés par certificateur", "Fichier Excel de suivi des certifiés", "Procédures de contrôle", "Projet de parchemin et livret 2 VAE"],
     etapes: [
       { titre: "Vérifier qu'une promotion au moins est diplômée et suivie", repere: "lancement", jours: 14 },
@@ -449,8 +501,46 @@ export const DEMARCHES: Demarche[] = [
       { titre: "Demander Kbis et bulletin n° 3 juste avant le dépôt", repere: "lancement", jours: 90 },
       { titre: "Déposer en ligne", repere: "lancement", jours: 100 },
     ],
+    attention: "Recopier un référentiel existant ou donner une information fausse suffit pour un refus. Avec les données d'une seule année, l'enregistrement est limité à 3 ans.",
     fiabilite: "officiel", verifieLe: V,
-    sources: [{ nom: "France compétences, notice RNCP d'octobre 2026", url: "https://www.francecompetences.fr/app/uploads/2026/10/Notice_aide_RNCP_102026.pdf" }],
+    sources: [
+      { nom: "France compétences, notice RNCP d'octobre 2026", url: "https://www.francecompetences.fr/app/uploads/2026/10/Notice_aide_RNCP_102026.pdf" },
+      { nom: "Décret du 6 juin 2025 sur la certification professionnelle", url: "https://www.francecompetences.fr/app/uploads/2025/09/joe_20250608_0133_0010.pdf" },
+      { nom: "Code du travail, critères d'enregistrement (R. 6113-9)", url: "https://code.travail.gouv.fr/code-du-travail/r6113-9" },
+    ],
+  },
+  {
+    code: "bpjeps", famille: "organisme", titre: "Ouvrir une formation BPJEPS (habilitation DRAJES)",
+    resume: "Le diplôme d'État de niveau 4 des éducateurs sportifs et animateurs. Il faut une habilitation avant d'ouvrir une session.",
+    publics: ["organisme"], typeDossier: "autre", financeur: "DRAJES",
+    quiDepose: "L'organisme, auprès de la DRAJES de la région où a lieu la formation. En Île-de-France : en ligne.",
+    delai: "Île-de-France : dépôt possible jusqu'au 15 avril 2027, puis à partir du 15 octobre 2027. Instruction : 3 à 4 mois si le dossier est complet, environ 7 mois sinon. Habilitation valable 5 ans.",
+    conditions: [
+      "Une mention précise est choisie : activités de la forme, activités pour tous, animateur… L'habilitation se demande par diplôme et mention.",
+      "Un coordonnateur qualifié est disponible à mi-temps environ sur la session",
+      "Les formateurs ont le niveau de diplôme et la maîtrise du métier demandés",
+      "Au moins 8 stagiaires en parcours complet, sauf dérogation",
+      "Des lieux de pratique, du matériel, des structures d'accueil et des tuteurs sont trouvés",
+      "Qualiopi couvre bien les actions prévues, dont l'apprentissage si vous passez par l'alternance",
+    ],
+    pieces: ["Dossier unique d'habilitation", "Certificat Qualiopi", "Fiche UAI si CFA, ou convention avec un CFA", "Attestation d'assurance", "CV, diplômes et expérience du coordonnateur et des formateurs", "Planning de la première session et heures par bloc", "Liste des lieux et équipements, avis de sécurité", "Liste des tuteurs et dispositif d'alternance", "Plan de certification, évaluateurs et grilles", "Projet éducatif : protection des mineurs, laïcité, lutte contre les discriminations, développement durable", "Dernier bilan pédagogique et financier, règlement intérieur, convention type"],
+    etapes: [
+      { titre: "Choisir la mention et vérifier le besoin local (clubs, salles, communes)", repere: "lancement", jours: 14 },
+      { titre: "Appeler la DRAJES pour présenter le projet et confirmer le calendrier", repere: "lancement", jours: 14 },
+      { titre: "Trouver le coordonnateur et les formateurs diplômés", repere: "lancement", jours: 40 },
+      { titre: "Signer avec les lieux de pratique et les structures d'accueil", repere: "lancement", jours: 55 },
+      { titre: "Rédiger planning, plan de certification et projet éducatif", repere: "lancement", jours: 75 },
+      { titre: "Relire le dossier avec le modèle officiel, puis déposer", repere: "lancement", jours: 90 },
+      { titre: "Suivre l'instruction et répondre aux demandes de la DRAJES", repere: "lancement", jours: 150 },
+    ],
+    attention: "Ne faites ni inscription ni publicité pour une session avant d'avoir l'habilitation. La page d'Île-de-France affiche aussi une fermeture au 31 décembre 2026 : faites confirmer les dates par la DRAJES.",
+    fiabilite: "officiel", verifieLe: V,
+    sources: [
+      { nom: "Demande d'habilitation, Île-de-France", url: "https://demarche.numerique.gouv.fr/commencer/dossier-demande-habilitation-ile-de-france-diplomes-etat-js-2026" },
+      { nom: "Bulletin officiel du 3 décembre 2026", url: "https://www.education.gouv.fr/bo/2026/Hebdo46/SPOV26311404J" },
+      { nom: "Dossier unique d'habilitation", url: "https://www.education.gouv.fr/sites/default/files/document/annexe-1-dossier-unique-de-demande-d-habilitation-initiale-524553.pdf" },
+      { nom: "Grille de contrôle de l'habilitation", url: "https://www.education.gouv.fr/sites/default/files/document/annexe-2-kit-de-controle-de-l-habilitation-524556.pdf" },
+    ],
   },
 ];
 
