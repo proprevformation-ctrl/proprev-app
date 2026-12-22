@@ -19,6 +19,7 @@ export default async function CockpitLayout({ children }: LayoutProps<"/">) {
     { href: "/formateurs", label: "Formateurs" },
     { href: "/cours", label: "Cours en ligne" },
     { href: "/taches", label: "Tâches" },
+    ...(peutEcrire(m.role, "tout") ? [{ href: "/bpf", label: "Bilan annuel (BPF)" }] : []),
     { groupe: "Outils" },
     ...(m.role !== "formateur" ? [{ href: "/assistant", label: "Assistant" }] : []),
     { href: "/boite-a-outils", label: "Boîte à outils" },

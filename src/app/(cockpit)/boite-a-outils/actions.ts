@@ -22,7 +22,7 @@ export async function lancerDemarche(code: string, f: FormData) {
   const responsable = champ(f, "responsable") ?? m.id;
   const entreprise_id = champ(f, "entreprise_id");
   const notes = [
-    d.titre, `Délai : ${d.delai}`, "", "Pièces à réunir :", ...d.pieces.map((p) => `[ ] ${p}`), "",
+    d.titre, `Délai : ${d.delai}`, "", ...(d.conditions ? ["À vérifier avant de se lancer :", ...d.conditions.map((c) => `[ ] ${c}`), ""] : []), "Pièces à réunir :", ...d.pieces.map((p) => `[ ] ${p}`), "",
     ...(d.attention ? [`Attention : ${d.attention}`] : []), `Règles vérifiées le ${dateFr(d.verifieLe)}.`,
   ].join("\n");
 

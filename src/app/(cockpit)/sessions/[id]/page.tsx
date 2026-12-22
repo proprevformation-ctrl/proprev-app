@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ChampsHoraires from "@/components/ChampsHoraires";
 import CopierLien from "@/components/CopierLien";
 import { lienEspace } from "@/lib/acces";
 import { moi, peutEcrire } from "@/lib/auth";
 import { duree } from "@/lib/cours";
+import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
 import { etatSeance, horaire, LIBELLES_ETAT, nomComplet, type Seance } from "@/lib/emargement";
 import { dateFr, dateHeureFr } from "@/lib/format";
 import { supabaseServeur } from "@/lib/supabase/server";
-import { ajouterSeance, choisirCours, desinscrire, envoyerLiens, inscrire, modifierSession, partagerDocument, remplacerLien, retirerCours, supprimerSeance } from "../actions";
+import { ajouterPeriode, ajouterSeance, choisirCours, desinscrire, envoyerLiens, inscrire, modifierSession, partagerDocument, remplacerLien, retirerCours, supprimerPeriode, supprimerSeance } from "../actions";
 
 type A = { id: string; nom: string; prenom: string | null; email: string | null };
 
@@ -42,6 +44,21 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
   const lesSeances = (seances ?? []) as S[];
   const actives = (x: S) => x.emargements.filter((e) => !e.annule_le);
   const passees = lesSeances.filter((x) => etatSeance(x) !== "a_venir");
+  // une session longue a des centaines de demi-journées : celles du moment d'abord
+  const jour = aujourdhuiParis();
+  const proche = (x: S) => lesSeances.length <= 14 || (x.date >= ajouterJours(jour, -7) && x.date <= ajouterJours(jour, 14));
+  const proches = lesSeances.filter(proche), autres = lesSeances.filter((x) => !proche(x));
+  const ligneSeance = (x: S) => {
+
+    const l = actives(x), etat = etatSeance(x);
+    return (
+      <tr key={x.id}><td>{dateFr(x.date)}<br /><span className="discret">{horaire(x)}</span></td>
+        <td>{l.filter((e) => e.apprenant_id).length} élève(s) sur {apprenants.length}<br /><span className="discret">{l.some((e) => e.formateur_id) ? "formateur signé" : "formateur pas signé"}</span></td>
+        <td><span className={"pastille " + (etat === "close" ? "ok" : etat === "passee" ? "warn" : etat === "ouverte" ? "info" : "")}>{LIBELLES_ETAT[etat]}</span></td>
+        <td><div className="barre">{m.role !== "commercial" && <Link className="bouton petit" href={`/sessions/${id}/qr/${x.id}`}>{etat === "close" ? "Voir" : "QR code, mail et papier"}</Link>}
+          {ecrire && !x.emargements.length && etat !== "close" && <form action={supprimerSeance.bind(null, id, x.id)}><button className="bouton petit danger">Supprimer</button></form>}</div></td></tr>
+    );
+  };
   const lien = (type: "apprenant" | "formateur", pid: string, nom: string) => {
     const a = acces?.find((x) => x[`${type}_id`] === pid);
     return ecrire && (
@@ -58,7 +75,11 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
       <div className="entete">
         <div><div className="surtitre"><Link href="/sessions">Sessions</Link></div><h1>{s.intitule}</h1><p>{dateFr(s.date_debut)} au {dateFr(s.date_fin)} · {s.distanciel ? "à distance" : s.lieu ?? "lieu à préciser"} · {formateur?.nom ?? "formateur à choisir"}</p></div>
         {m.role !== "commercial" && <div className="barre">
-          <a className="bouton principal" href={`/sessions/${id}/feuille`} target="_blank">Feuille d&apos;émargement (à imprimer ou archiver)</a>
+          <form action={`/sessions/${id}/feuille`} target="_blank" className="barre">
+            <label className="discret">Du <input name="du" type="date" style={{ width: "auto" }} /></label>
+            <label className="discret">au <input name="au" type="date" style={{ width: "auto" }} /></label>
+            <button className="bouton principal" title="Sans dates : toute la session">Feuille d&apos;émargement (à imprimer ou archiver)</button>
+          </form>
           {lecons.length > 0 && <a className="bouton" href={`/sessions/${id}/releve`} target="_blank">Relevé en ligne (PDF)</a>}
         </div>}
       </div>
@@ -68,16 +89,16 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
 
       <section className="panneau">
         <h2>Demi-journées ({lesSeances.length})</h2>
-        <table><tbody>{lesSeances.map((x) => {
-          const l = actives(x), etat = etatSeance(x);
-          return (
-            <tr key={x.id}><td>{dateFr(x.date)}<br /><span className="discret">{horaire(x)}</span></td>
-              <td>{l.filter((e) => e.apprenant_id).length} élève(s) sur {apprenants.length}<br /><span className="discret">{l.some((e) => e.formateur_id) ? "formateur signé" : "formateur pas signé"}</span></td>
-              <td><span className={"pastille " + (etat === "close" ? "ok" : etat === "passee" ? "warn" : etat === "ouverte" ? "info" : "")}>{LIBELLES_ETAT[etat]}</span></td>
-              <td><div className="barre">{m.role !== "commercial" && <Link className="bouton petit" href={`/sessions/${id}/qr/${x.id}`}>{etat === "close" ? "Voir" : "QR code, mail et papier"}</Link>}
-                {ecrire && !x.emargements.length && etat !== "close" && <form action={supprimerSeance.bind(null, id, x.id)}><button className="bouton petit danger">Supprimer</button></form>}</div></td></tr>
-          );
-        })}</tbody></table>
+        {proches.length > 0 && <table><tbody>{proches.map(ligneSeance)}</tbody></table>}
+        {!lesSeances.length && <p className="vide">Aucune demi-journée : créez-les ci-dessous pour pouvoir faire signer.</p>}
+        {autres.length > 0 && <details style={{ marginTop: 12 }}><summary>Les autres demi-journées ({autres.length})</summary><table><tbody>{autres.map(ligneSeance)}</tbody></table></details>}
+        {ecrire && <details style={{ marginTop: 12 }} open={!lesSeances.length}><summary>Créer ou retirer des demi-journées sur une période</summary>
+          <form action={ajouterPeriode.bind(null, id)} className="form" style={{ marginTop: 10 }}>
+            <label>Du *<input name="du" type="date" required defaultValue={s.date_debut ?? ""} /></label>
+            <label>Au *<input name="au" type="date" required defaultValue={s.date_fin ?? ""} /></label>
+            <ChampsHoraires />
+            <div className="plein barre"><button className="bouton principal">Créer les demi-journées</button><button className="bouton danger" formAction={supprimerPeriode.bind(null, id)}>Retirer celles de la période (sans signature)</button></div>
+          </form></details>}
         {ecrire && <details style={{ marginTop: 12 }}><summary>Ajouter une demi-journée</summary>
           <form action={ajouterSeance.bind(null, id)} className="form" style={{ marginTop: 10 }}>
             <label>Date *<input name="date" type="date" required /></label>

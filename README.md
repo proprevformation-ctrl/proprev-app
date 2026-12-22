@@ -26,7 +26,8 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
 | Assistant | Le personnel pose une question : passages du dossier Drive, de la boîte à outils et de la veille montrés aussitôt, puis réponse rédigée par Claude, citations contrôlées, renvoi à la direction en cas de doute |
-| Boîte à outils | 21 démarches (financements, NDA, Qualiopi, EDOF, RS/RNCP…) : pièces, délais, sources ; un clic crée le dossier et ses tâches datées |
+| Bilan annuel (BPF) | Prépare les cadres C à G du Cerfa 10443 à partir des factures et dossiers, contrôle la cohérence, exporte en Excel et fige les chiffres au dépôt |
+| Boîte à outils | 23 démarches (financements, NDA, Qualiopi, EDOF, RS/RNCP, BPJEPS…) : pièces, délais, sources ; un clic crée le dossier et ses tâches datées |
 | Veille réglementaire | Changements récents et action à faire, tenus dans `src/data/veille.json` |
 | Importer des données | Fichier Excel ou texte collé : vérification à blanc, puis création de ce qui manque et complément des cases vides, sans rien écraser |
 | Équipe et accès | Invitation par e-mail, rôles (direction, gestion, commercial, formateur) ; chacun choisit son mot de passe |
@@ -58,6 +59,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 7. Exécuter `supabase/migrations/0010_numero_facture.sql`.
 8. Équipe IA : exécuter `supabase/migrations/0020_equipe_ia.sql` avant de déployer. Les appels payants à Claude (`ANTHROPIC_API_KEY`) restent coupés sauf si `IA_PAYANTE=oui`.
 9. Agents Claude avec l'abonnement : exécuter `supabase/migrations/0040_agents_claude.sql` avant de déployer, puis créer la clé dans l'écran Équipe IA (voir `docs/agents-claude.md`).
+10. Bilan annuel : exécuter `supabase/migrations/0060_bpf.sql` avant de déployer le code qui l'utilise.
 
 ## LinkedIn, Facebook et vivier
 
