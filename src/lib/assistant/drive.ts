@@ -1,5 +1,4 @@
 import "server-only";
-import { createSign } from "node:crypto";
 import * as XLSX from "xlsx";
 
 /**
@@ -11,39 +10,45 @@ export type FichierDrive = { id: string; name: string; mimeType: string; modifie
 const DOSSIER = "application/vnd.google-apps.folder";
 const TAILLE_MAX = 15 * 1024 * 1024;
 
-/** GOOGLE_COMPTE_CLE accepte le fichier JSON de Google collé en entier (l'adresse y figure), ou la clé seule avec GOOGLE_COMPTE_EMAIL. */
-function compte() {
-  const brut = process.env.GOOGLE_COMPTE_CLE?.trim() ?? "";
-  if (!brut.startsWith("{")) return { email: process.env.GOOGLE_COMPTE_EMAIL, cle: brut.replace(/\\n/g, "\n") };
-  try {
-    const d = JSON.parse(brut) as { client_email?: string; private_key?: string };
-    if (d.client_email && d.private_key) return { email: d.client_email, cle: d.private_key };
-  } catch { /* le message ci-dessous ne doit rien montrer de la clé */ }
-  throw new Error("La clé Google collée est incomplète.");
+const PORTEE = "https://www.googleapis.com/auth/drive.readonly";
+
+export const driveBranche = () => Boolean(process.env.GOOGLE_COMPTE_EMAIL && process.env.GOOGLE_FOURNISSEUR && process.env.DRIVE_DOSSIER_ASSISTANT);
+
+/** Preuve d'identité que Vercel remet au site à chaque requête (OIDC) ; en local, `vercel env pull` la fournit. */
+function preuveVercel() {
+  const vercel = (globalThis as { [cle: symbol]: { get?: () => { headers?: Record<string, string> } | undefined } | undefined })[Symbol.for("@vercel/request-context")];
+  const preuve = vercel?.get?.()?.headers?.["x-vercel-oidc-token"] ?? process.env.VERCEL_OIDC_TOKEN;
+  if (!preuve) throw new Error("Vercel n'a pas fourni la preuve d'identité du site.");
+  return preuve;
 }
 
-export const driveBranche = () => Boolean(process.env.GOOGLE_COMPTE_CLE && process.env.DRIVE_DOSSIER_ASSISTANT);
+async function demander(url: string, corps: object, autorisation?: string) {
+  const r = await fetch(url, {
+    method: "POST", body: JSON.stringify(corps), signal: AbortSignal.timeout(10_000), cache: "no-store",
+    headers: { "content-type": "application/json", ...(autorisation ? { authorization: `Bearer ${autorisation}` } : {}) },
+  });
+  if (!r.ok) throw new Error(`Google refuse la connexion (${r.status}).`);
+  return r.json();
+}
 
 let jeton: { valeur: string; expire: number } | null = null;
 
+/** Aucune clé enregistrée : Google échange la preuve de Vercel contre un accès d'une heure au compte de service. */
 async function jetonAcces() {
   if (jeton && jeton.expire > Date.now() + 60_000) return jeton.valeur;
-  const { email, cle } = compte();
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const t = Math.floor(Date.now() / 1000);
-  const corps = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({
-    iss: email, scope: "https://www.googleapis.com/auth/drive.readonly",
-    aud: "https://oauth2.googleapis.com/token", iat: t, exp: t + 3600,
-  })}`;
-  const signature = createSign("RSA-SHA256").update(corps).sign(cle, "base64url");
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${corps}.${signature}` }),
-    signal: AbortSignal.timeout(10_000), cache: "no-store",
-  });
-  if (!r.ok) throw new Error(`Google refuse la connexion (${r.status}).`);
-  const d = await r.json() as { access_token: string; expires_in: number };
-  jeton = { valeur: d.access_token, expire: Date.now() + d.expires_in * 1000 };
+  const echange = await demander("https://sts.googleapis.com/v1/token", {
+    grantType: "urn:ietf:params:oauth:grant-type:token-exchange",
+    audience: `//iam.googleapis.com/${process.env.GOOGLE_FOURNISSEUR}`,
+    scope: "https://www.googleapis.com/auth/cloud-platform",
+    requestedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+    subjectTokenType: "urn:ietf:params:oauth:token-type:jwt",
+    subjectToken: preuveVercel(),
+  }) as { access_token: string };
+  const acces = await demander(
+    `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${encodeURIComponent(process.env.GOOGLE_COMPTE_EMAIL!)}:generateAccessToken`,
+    { scope: [PORTEE], lifetime: "3600s" }, echange.access_token,
+  ) as { accessToken: string; expireTime: string };
+  jeton = { valeur: acces.accessToken, expire: Date.parse(acces.expireTime) };
   return jeton.valeur;
 }
 
