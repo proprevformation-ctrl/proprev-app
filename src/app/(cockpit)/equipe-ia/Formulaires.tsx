@@ -1,14 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useActionState } from "react";
-import type { Mail, Tache } from "@/lib/agents/regles";
+import { useActionState, useState } from "react";
+import Copier from "@/components/Copier";
+import type { Mail, Note, Tache } from "@/lib/agents/regles";
 import type { Fiche } from "@/lib/annuaire";
-import { ajouterProspects, demanderRedaction, lancerAgents, refuserProposition, validerProposition } from "./actions";
+import { ajouterProspects, creerCleClaude, demanderRedaction, lancerAgents, refuserProposition, validerProposition } from "./actions";
 
 export type Proposition = {
   id: string; agent: string; titre: string; pourquoi: string; priorite: number; redige_par: string;
   dossier_id: string | null; entreprise_id: string | null;
-} & ({ type: "mail"; contenu: Mail } | { type: "tache"; contenu: Tache });
+} & ({ type: "mail"; contenu: Mail } | { type: "tache"; contenu: Tache } | { type: "note"; contenu: Note });
 type Personne = { id: string; nom: string };
 
 function Retour({ etat }: { etat: { message?: string; erreur?: string } | undefined }) {
@@ -25,7 +26,7 @@ export function CarteProposition({ p, agent, equipe }: { p: Proposition; agent: 
       <div className="barre">
         {p.priorite === 1 && <span className="pastille crit">urgent</span>}
         <span className="pastille info">{agent}</span>
-        <span className="pastille">{mail ? "mail à envoyer" : "tâche à créer"}</span>
+        <span className="pastille">{mail ? "mail à envoyer" : p.type === "note" ? "fiche à relire" : "tâche à créer"}</span>
         {p.redige_par === "claude" && <span className="pastille warn">écrit par l&apos;IA, à relire</span>}
       </div>
       <h3>{p.titre}</h3>
@@ -43,6 +44,11 @@ export function CarteProposition({ p, agent, equipe }: { p: Proposition; agent: 
               <label className="plein">Message<textarea name="corps" rows={12} defaultValue={p.contenu.corps} /></label>
             </div>
           </details>
+        ) : p.type === "note" ? (
+          <details className="plein">
+            <summary>Lire et corriger la fiche</summary>
+            <label style={{ marginTop: 10 }}>Fiche<textarea name="texte" rows={14} defaultValue={p.contenu.texte} /></label>
+          </details>
         ) : (
           <details className="plein">
             <summary>{p.contenu.titre}</summary>
@@ -57,11 +63,30 @@ export function CarteProposition({ p, agent, equipe }: { p: Proposition; agent: 
         )}
         <Retour etat={etat} />
         <div className="plein barre">
-          <button className="bouton principal" disabled={enCours}>{mail ? "Valider et envoyer" : "Créer la tâche"}</button>
+          <button className="bouton principal" disabled={enCours}>{mail ? "Valider et envoyer" : p.type === "note" ? "Ajouter à la fiche entreprise" : "Créer la tâche"}</button>
           <button className="bouton danger" formAction={refuserProposition.bind(null, p.id)} disabled={enCours}>Refuser</button>
         </div>
       </form>
     </article>
+  );
+}
+
+export function CleClaude({ relie }: { relie: boolean }) {
+  const [etat, setEtat] = useState<{ cle?: string; erreur?: string }>({});
+  const [enCours, setEnCours] = useState(false);
+  if (etat.cle) return (
+    <div className="message ok" role="status">
+      <p>Voici la clé. Elle ne s&apos;affichera plus : copiez-la maintenant, et ne l&apos;envoyez à personne.</p>
+      <p className="barre" style={{ marginTop: 8 }}><code style={{ overflowWrap: "anywhere" }}>{etat.cle}</code> <Copier texte={etat.cle} nom="la clé" /></p>
+    </div>
+  );
+  return (
+    <>
+      <button type="button" className="bouton" disabled={enCours} onClick={async () => { setEnCours(true); setEtat(await creerCleClaude()); setEnCours(false); }}>
+        {relie ? "Remplacer la clé" : "Créer la clé"}
+      </button>
+      {etat.erreur && <p className="message erreur" role="alert">{etat.erreur}</p>}
+    </>
   );
 }
 
@@ -75,7 +100,7 @@ export function BoutonPassage() {
   );
 }
 
-export function FormRedaction({ dossiers, entreprises }: { dossiers: Personne[]; entreprises: Personne[] }) {
+export function FormRedaction({ dossiers, entreprises, differe }: { dossiers: Personne[]; entreprises: Personne[]; differe: boolean }) {
   const [etat, action, enCours] = useActionState(demanderRedaction, undefined);
   return (
     <form action={action} className="form">
@@ -89,7 +114,7 @@ export function FormRedaction({ dossiers, entreprises }: { dossiers: Personne[];
       </select></label>
       <p className="discret">N&apos;écrivez pas d&apos;information sensible : santé, handicap, n° de sécurité sociale, coordonnées bancaires.</p>
       <Retour etat={etat} />
-      <div className="plein"><button className="bouton principal" disabled={enCours}>{enCours ? "Écriture en cours…" : "Écrire le brouillon"}</button></div>
+      <div className="plein"><button className="bouton principal" disabled={enCours}>{enCours ? "Un instant…" : differe ? "Demander le brouillon" : "Écrire le brouillon"}</button></div>
     </form>
   );
 }

@@ -4,8 +4,8 @@ import { depenseDuMois, iaBranchee } from "@/lib/agents/claude";
 import { moi } from "@/lib/auth";
 import { dateHeureFr } from "@/lib/format";
 import { supabaseServeur } from "@/lib/supabase/server";
-import { creerToutesLesTaches, reglerAgent } from "./actions";
-import { BoutonPassage, CarteProposition, FormRedaction, type Proposition } from "./Formulaires";
+import { couperClaude, creerToutesLesTaches, reglerAgent } from "./actions";
+import { BoutonPassage, CarteProposition, CleClaude, FormRedaction, type Proposition } from "./Formulaires";
 
 export const maxDuration = 300;
 
@@ -27,6 +27,10 @@ export default async function EquipeIA({ searchParams }: PageProps<"/equipe-ia">
   const ilYa30Jours = new Date(Date.now() - 30 * 864e5).toISOString();
   const code = typeof filtre === "string" && agent(filtre) ? filtre : null;
   const branchee = iaBranchee();
+  // null tant que la migration 0040 n'est pas passée
+  const { data: claude } = await sb.rpc("agents_claude_etat").maybeSingle<{ relie: boolean; dernier_passage: string | null }>();
+  const relie = claude?.relie ?? false;
+  const ecrit = branchee || relie;
   const pilote = m.role === "direction" || m.role === "gestion";
   let requete = sb.from("propositions_ia").select("id, agent, type, titre, pourquoi, contenu, priorite, redige_par, dossier_id, entreprise_id", { count: "exact" })
     .eq("statut", "a_valider").order("priorite").order("created_at").limit(PAR_PAGE);
@@ -35,20 +39,22 @@ export default async function EquipeIA({ searchParams }: PageProps<"/equipe-ia">
     const r = sb.from("propositions_ia").select("id", { count: "exact" }).eq("statut", statut).gte("traite_le", ilYa30Jours).limit(1);
     return type ? r.eq("type", type) : r;
   };
-  const [attente, mails, taches, refusees, corrigees, equipe, passage, dossiers, entreprises, depense] = await Promise.all([
+  const [attente, mails, taches, refusees, corrigees, equipe, passage, dossiers, entreprises, depense, fiches, enAttente] = await Promise.all([
     requete, compter("validee", "mail"), compter("validee", "tache"), compter("refusee"), compter("validee").eq("modifiee", true),
     sb.from("profils").select("id, nom").eq("actif", true).order("nom"),
     sb.from("executions_ia").select("quand").in("agent", AGENTS_QUOTIDIENS).order("quand", { ascending: false }).limit(1),
-    branchee ? sb.from("dossiers").select("id, reference, numero_financeur, entreprises(nom)").not("statut", "in", "(paye,annule,refuse)").order("updated_at", { ascending: false }).limit(200) : null,
-    branchee ? sb.from("entreprises").select("id, nom").order("nom").limit(1000) : null,
+    ecrit ? sb.from("dossiers").select("id, reference, numero_financeur, entreprises(nom)").not("statut", "in", "(paye,annule,refuse)").order("updated_at", { ascending: false }).limit(200) : null,
+    ecrit ? sb.from("entreprises").select("id, nom").order("nom").limit(1000) : null,
     branchee && pilote ? depenseDuMois() : null,
+    compter("validee", "note"),
+    sb.from("propositions_ia").select("id", { count: "exact" }).eq("statut", "a_rediger").limit(1),
   ]);
   const P = (attente.data ?? []) as unknown as Proposition[];
   const total = attente.count ?? 0;
   const idsTaches = P.filter((p) => p.type === "tache").map((p) => p.id);
-  const nMails = mails.count ?? 0, nTaches = taches.count ?? 0, nRefus = refusees.count ?? 0;
-  const validees = nMails + nTaches;
-  const minutes = nMails * MINUTES_GAGNEES.mail + nTaches * MINUTES_GAGNEES.tache;
+  const nMails = mails.count ?? 0, nTaches = taches.count ?? 0, nFiches = fiches.count ?? 0, nRefus = refusees.count ?? 0;
+  const validees = nMails + nTaches + nFiches;
+  const minutes = nMails * MINUTES_GAGNEES.mail + nTaches * MINUTES_GAGNEES.tache + nFiches * MINUTES_GAGNEES.note;
   const actif = (c: string) => reglages?.find((r) => r.code === c)?.actif ?? true;
 
   return (
@@ -62,7 +68,7 @@ export default async function EquipeIA({ searchParams }: PageProps<"/equipe-ia">
         <div className={"kpi " + (total ? "warn" : "ok")}><b>{total}</b><span>propositions à valider{code ? ` (${agent(code)!.nom})` : ""}</span></div>
         <div className="kpi"><b>{validees}</b><span>validées en 30 jours, dont {corrigees.count ?? 0} corrigées</span></div>
         <div className="kpi"><b>{validees + nRefus ? `${Math.round((100 * validees) / (validees + nRefus))} %` : "—"}</b><span>de propositions utiles en 30 jours</span></div>
-        <div className="kpi"><b>{minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`}</b><span>gagnées en 30 jours (estimation : {MINUTES_GAGNEES.mail} min par mail, {MINUTES_GAGNEES.tache} min par tâche)</span></div>
+        <div className="kpi"><b>{minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`}</b><span>gagnées en 30 jours (estimation : {MINUTES_GAGNEES.mail} min par mail, {MINUTES_GAGNEES.tache} min par tâche, {MINUTES_GAGNEES.note} min par fiche)</span></div>
       </div>
 
       {pilote && (
@@ -72,12 +78,24 @@ export default async function EquipeIA({ searchParams }: PageProps<"/equipe-ia">
         </section>
       )}
 
+      {m.role === "direction" && claude && (
+        <section className="panneau" style={{ display: "grid", gap: 10 }}>
+          <h2>Claude, avec votre abonnement</h2>
+          <p>{relie ? <>Relié. Dernier passage : {claude.dernier_passage ? dateHeureFr(claude.dernier_passage) : "aucun pour l'instant"}.</> : "Pas encore relié."} Claude écrit les mails et les fiches avant appel. Il ne peut rien envoyer.</p>
+          <div className="barre">
+            <CleClaude relie={relie} />
+            {relie && <form action={couperClaude}><button className="bouton danger">Couper l&apos;accès</button></form>}
+          </div>
+        </section>
+      )}
+
       <section className="panneau">
         <h2>Demander un mail à l&apos;Agent Rédacteur</h2>
-        {branchee ? <FormRedaction
+        {ecrit ? <FormRedaction differe={!branchee}
           dossiers={(dossiers?.data ?? []).map((d) => ({ id: d.id, nom: [d.reference || d.numero_financeur || "Sans référence", (d.entreprises as unknown as { nom: string } | null)?.nom].filter(Boolean).join(", ") }))}
           entreprises={entreprises?.data ?? []}
         /> : <p className="vide">L&apos;écriture par l&apos;IA n&apos;est pas encore branchée. Les autres agents travaillent déjà, avec des modèles de mails.</p>}
+        {!!enAttente.count && <p className="discret" style={{ marginTop: 10 }}>{enAttente.count} demande{enAttente.count > 1 ? "s" : ""} en attente du prochain passage de Claude.</p>}
         {depense !== null && <p className="discret" style={{ marginTop: 10 }}>Dépense IA du mois, hors posts LinkedIn et Facebook : {depense.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} $ sur {PLAFOND_MENSUEL_USD} $. Au plafond, les agents reviennent aux modèles de mails.</p>}
       </section>
 
@@ -99,7 +117,7 @@ export default async function EquipeIA({ searchParams }: PageProps<"/equipe-ia">
               <div className="barre">
                 <h3 style={{ marginRight: "auto" }}>{a.nom}</h3>
                 {a.rythme === "a_venir" ? <span className="pastille">en construction</span>
-                  : a.code === "redacteur" && !branchee ? <span className="pastille warn">à brancher</span>
+                  : a.code === "redacteur" && !ecrit ? <span className="pastille warn">à brancher</span>
                   : quotidien && !actif(a.code) ? <span className="pastille crit">arrêté</span>
                   : <span className="pastille ok">en service</span>}
               </div>
