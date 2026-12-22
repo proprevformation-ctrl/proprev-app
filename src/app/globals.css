@@ -115,6 +115,15 @@ dl.fiche dd { margin: 0; }
 .essentiel dt { font-weight: 700; }
 .essentiel dd { margin: 0 0 8px; }
 
+/* Assistant */
+.reponse { display: grid; gap: 10px; max-width: 80ch; }
+.reponse .texte { white-space: pre-line; }
+.sources { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 8px; }
+.sources blockquote { margin: 4px 0 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: .9rem; white-space: pre-line; }
+.ligne-question { border-top: 1px solid var(--line); padding: 10px 0; }
+.ligne-question > .reponse { padding: 10px 0 4px 16px; }
+summary { cursor: pointer; }
+
 /* Équipe IA */
 .proposition { display: grid; gap: 8px; }
 .liste { margin: 0; padding-left: 18px; display: grid; gap: 4px; }

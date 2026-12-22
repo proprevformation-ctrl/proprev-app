@@ -1,12 +1,17 @@
 import { agentAutorise } from "@/lib/agents/acces";
+import { chercherPourClaude } from "@/lib/assistant/travail";
 import { deposer, Rendu, travailAFaire } from "@/lib/agents/travail";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+export const maxDuration = 60;
 
 const NON = () => Response.json({ erreur: "Non autorisé" }, { status: 401 });
 
-/** Ce que les agents Claude programmés ont à écrire (docs/agents-claude.md). */
+/** Ce que les agents Claude programmés ont à écrire (docs/agents-claude.md). Avec ?chercher=mots : recherche dans les documents de l'assistant. */
 export async function GET(request: Request) {
   if (!(await agentAutorise(request))) return NON();
-  return Response.json(await travailAFaire(), { headers: { "cache-control": "no-store" } });
+  const mots = new URL(request.url).searchParams.get("chercher");
+  return Response.json(mots ? { passages: await chercherPourClaude(supabaseAdmin(), mots) } : await travailAFaire(), { headers: { "cache-control": "no-store" } });
 }
 
 /** Dépôt de leurs textes : ils attendent la validation d'une personne. */

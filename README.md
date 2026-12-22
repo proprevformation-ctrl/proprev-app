@@ -25,6 +25,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Tâches | Une personne, une date, un statut |
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
+| Assistant | Le personnel pose une question : passages du dossier Drive, de la boîte à outils et de la veille montrés aussitôt, puis réponse rédigée par Claude, citations contrôlées, renvoi à la direction en cas de doute |
 | Bilan annuel (BPF) | Prépare les cadres C à G du Cerfa 10443 à partir des factures et dossiers, contrôle la cohérence, exporte en Excel et fige les chiffres au dépôt |
 | Boîte à outils | 23 démarches (financements, NDA, Qualiopi, EDOF, RS/RNCP, BPJEPS…) : pièces, délais, sources ; un clic crée le dossier et ses tâches datées |
 | Veille réglementaire | Changements récents et action à faire, tenus dans `src/data/veille.json` |
@@ -68,6 +69,16 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 
 L'envoi et la préparation du jeudi passent par la tâche des mails (`/api/cron/mails`). Les faits autorisés sont dans `src/data/communication.ts` : n'y ajouter que des informations vérifiées.
 Pas de robot sur LinkedIn (messages, invitations, lecture de profils) : ses règles l'interdisent et la page peut être fermée.
+
+## Assistant du personnel
+
+1. Exécuter `supabase/migrations/0050_assistant.sql`.
+2. Réponses rédigées : une tâche planifiée Claude, couverte par l'abonnement, traite les questions en attente (`src/lib/assistant/travail.ts`). L'assistant n'appelle jamais l'API payante.
+3. Drive : créer un compte de service Google (API Drive activée), partager le dossier avec son adresse en lecture seule, puis saisir `GOOGLE_COMPTE_EMAIL`, `GOOGLE_COMPTE_CLE` et `DRIVE_DOSSIER_ASSISTANT`. Sans cela, l'assistant s'appuie seulement sur la boîte à outils et la veille.
+
+Les fichiers ajoutés, modifiés ou supprimés sont pris en compte à l'ouverture de l'écran et avant chaque recherche. Formats lus : Google Docs, Sheets, Slides, Word, Excel, PDF avec texte.
+Chaque extrait cité est recherché mot pour mot dans les documents (`src/lib/assistant/verdict.ts`) : sans preuve, la réponse n'est pas montrée et la question part à la direction.
+Ne mettre dans ce dossier ni dossier d'élève ni pièce d'identité : toute l'équipe peut en lire des extraits.
 
 ## Développement
 

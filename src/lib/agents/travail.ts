@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { deposerReponse, questionsATraiter, ReponseQuestion } from "@/lib/assistant/travail";
 import { deposerPosts, PostRendu, postsAFaire } from "@/lib/communication/travail";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Mail } from "./regles";
@@ -10,7 +11,7 @@ const MAX_FICHES = 5;
 
 type Entreprise = { id: string; nom: string; siret: string | null; activite: string | null; adresse: string | null; effectif: number | null };
 
-/** Ce que Claude doit écrire. Aucun destinataire, contact, apprenant ni note interne n'en sort. */
+/** Ce que Claude doit écrire. Aucun destinataire, contact, apprenant ni note interne n'en sort. Les questions du personnel partent avec des passages du dossier Drive de l'assistant. */
 export async function travailAFaire() {
   const sb = supabaseAdmin();
   const [posts, mails, reglages, affaires] = await Promise.all([
@@ -34,6 +35,8 @@ export async function travailAFaire() {
   const connues = new Set(faites.map((f) => f.cle));
 
   return {
+    // une panne de l'assistant ne bloque ni les mails ni les fiches
+    questions: await questionsATraiter(sb).catch((e: Error) => { console.error("Assistant, questions :", e.message); return []; }),
     redactions: mails.data!.filter((p) => !eteints.has(p.agent)).slice(0, MAX_REDACTIONS).map((p) => {
       const { sujet, corps } = p.contenu as Mail;
       return { id: p.id, consigne: p.consigne, modele: corps ? { sujet, corps } : null };
@@ -45,6 +48,7 @@ export async function travailAFaire() {
 }
 
 export const Rendu = z.object({
+  questions: z.array(ReponseQuestion).max(20).default([]),
   redactions: z.array(z.object({ id: z.guid(), sujet: z.string().trim().min(3).max(200), corps: z.string().trim().min(20).max(5000) })).max(50).default([]),
   fiches: z.array(z.object({
     entreprise_id: z.guid(), texte: z.string().trim().min(20).max(3000),
@@ -58,6 +62,16 @@ export async function deposer(r: z.infer<typeof Rendu>) {
   const sb = supabaseAdmin();
   const refus: string[] = [];
   let acceptes = 0;
+
+  // les citations sont contrôlées par le Cockpit ; en cas de doute, la question part à la direction
+  for (const q of r.questions) {
+    try {
+      if (await deposerReponse(sb, q)) acceptes++;
+      else refus.push(`${q.id} : question déjà traitée`);
+    } catch (e) {
+      refus.push(`${q.id} : ${(e as Error).message}`);
+    }
+  }
 
   for (const m of r.redactions) {
     const { data: p } = await sb.from("propositions_ia").select("contenu").eq("id", m.id).eq("type", "mail").maybeSingle();
