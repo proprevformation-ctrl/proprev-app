@@ -17,6 +17,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Tâches | Une personne, une date, un statut |
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
+| Assistant | IA qui répond au personnel à partir du dossier Drive, de la boîte à outils et de la veille ; citations contrôlées, renvoi à la direction en cas de doute |
 | Boîte à outils | 21 démarches (financements, NDA, Qualiopi, EDOF, RS/RNCP…) : pièces, délais, sources ; un clic crée le dossier et ses tâches datées |
 | Veille réglementaire | Changements récents et action à faire, tenus dans `src/data/veille.json` |
 | Importer des données | Fichier Excel ou texte collé : vérification à blanc, puis création de ce qui manque et complément des cases vides, sans rien écraser |
@@ -46,6 +47,16 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 4. Importer ce dépôt dans Vercel et saisir les variables de `.env.example`.
 5. Exécuter `supabase/migrations/0002_cron_mails.sql` après avoir remplacé l'adresse de l'application et le secret.
 6. Exécuter `supabase/migrations/0010_numero_facture.sql`.
+
+## Assistant du personnel
+
+1. Exécuter `supabase/migrations/0020_assistant.sql`.
+2. Saisir `ANTHROPIC_API_KEY` dans Vercel. Sans clé, l'écran s'affiche mais ne répond pas.
+3. Drive : créer un compte de service Google (API Drive activée), partager le dossier avec son adresse en lecture seule, puis saisir `GOOGLE_COMPTE_EMAIL`, `GOOGLE_COMPTE_CLE` et `DRIVE_DOSSIER_ASSISTANT`. Sans cela, l'assistant s'appuie seulement sur la boîte à outils et la veille.
+
+Les fichiers ajoutés, modifiés ou supprimés sont pris en compte à l'ouverture de l'écran et avant chaque réponse. Formats lus : Google Docs, Sheets, Slides, Word, Excel, PDF avec texte.
+Chaque extrait cité est recherché mot pour mot dans les documents (`src/lib/assistant/verdict.ts`) : sans preuve, la réponse n'est pas montrée et la question part à la direction.
+Ne mettre dans ce dossier ni dossier d'élève ni pièce d'identité : toute l'équipe peut en lire des extraits.
 
 ## Développement
 
