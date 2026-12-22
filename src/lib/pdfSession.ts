@@ -56,11 +56,11 @@ async function preparer(titre: string, s: Session) {
 }
 
 /** Feuille d'émargement : une colonne par demi-journée, les signatures, puis le détail des preuves. */
-export async function feuilleEmargement(sb: SupabaseClient, id: string) {
+export async function feuilleEmargement(sb: SupabaseClient, id: string, du = "0001-01-01", au = "9999-12-31") {
   const r = await lire(sb, id);
   if (!r) return null;
   const { s, apprenants } = r;
-  const { data } = await sb.from("seances").select("id, session_id, date, debut, fin, formateur_id, cloturee_le, cloturee_par, empreinte_cloture, formateurs(id, nom), emargements(*, formateurs(nom))").eq("session_id", id).order("date").order("debut");
+  const { data } = await sb.from("seances").select("id, session_id, date, debut, fin, formateur_id, cloturee_le, cloturee_par, empreinte_cloture, formateurs(id, nom), emargements(*, formateurs(nom))").eq("session_id", id).gte("date", du).lte("date", au).order("date").order("debut");
   const seances = ((data ?? []) as unknown as (Omit<Seance, "secret"> & { empreinte_cloture: string | null; formateurs: { id: string; nom: string } | null; emargements: (Emargement & { annule_le: string | null; formateurs: { nom: string } | null })[] })[])
     .map((x) => ({ ...x, formateur: x.formateurs ?? s.formateurs, liste: x.emargements.filter((e) => !e.annule_le) }));
   const { doc, ecrire, page, finir } = await preparer("Feuille d'émargement", s);
@@ -128,7 +128,7 @@ export async function feuilleEmargement(sb: SupabaseClient, id: string) {
     y -= 5;
   }
   // les feuilles papier originales suivent, pour un seul document à transmettre
-  const { data: papiers } = await sb.from("documents_session").select("fichier").eq("session_id", id).eq("type", "feuille_papier").order("created_at");
+  const { data: papiers } = await sb.from("documents_session").select("fichier, seances!inner(date)").eq("session_id", id).gte("seances.date", du).lte("seances.date", au).eq("type", "feuille_papier").order("created_at");
   const fichiers = await Promise.all((papiers ?? []).map((d) => supabaseAdmin().storage.from("documents").download(d.fichier)));
   const octets = await finir();
   if (!fichiers.length) return octets;
