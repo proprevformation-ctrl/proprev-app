@@ -6,7 +6,7 @@ export type Donnees = Record<string, string>;
 export type Contrat = { employeur: Donnees; apprenti: Donnees; contrat: Donnees; formation: Donnees };
 export type Partie = keyof Contrat;
 export type Champ = {
-  k: string; l: string; type?: "date" | "email" | "nombre" | "ouinon" | "long"; options?: Record<string, string>;
+  k: string; l: string; type?: "date" | "email" | "nombre" | "ouinon" | "long" | "heure"; options?: Record<string, string>;
   /** true : toujours demandé ; fonction : demandé selon les autres réponses */
   requis?: true | ((d: Donnees) => boolean);
   aide?: string; max?: number;

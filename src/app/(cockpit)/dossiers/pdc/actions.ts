@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { Donnees } from "@/data/alternance";
 import { opco } from "@/data/opco";
-import { BLOCS_DEMANDE, BLOCS_SALARIE, DEMANDE_DEFAUT } from "@/data/pdc";
+import { BLOCS_DEMANDE, BLOCS_SALARIE, DEMANDE_DEFAUT, RESULTATS } from "@/data/pdc";
 import type { Etat } from "@/components/FormEtat";
 import { chercherSiret } from "@/lib/annuaire";
 import { nombre } from "@/lib/alternance/calculs";
@@ -15,8 +15,10 @@ import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
 import { champ } from "@/lib/format";
 import { journaliser } from "@/lib/journal";
 import { conventionPdc } from "@/lib/pdc/convention";
-import { COLONNES_PDC, lireOrganisme, preremplirSociete, sansVide, type Demande } from "@/lib/pdc/demande";
-import { adresseSociete, controlerDemande, nomSalarie, prix } from "@/lib/pdc/regles";
+import { COLONNES_PDC, lireOrganisme, lireProgramme, parOrdre, preremplirSociete, sansVide, stagiairesFormes, type Demande, type Fin } from "@/lib/pdc/demande";
+import { heuresEmargees, lireSession } from "@/lib/pdc/emargement";
+import { attestationsPdc, certificatsPdc } from "@/lib/pdc/fin";
+import { adresseSociete, controlerDemande, demiJournees, lieu, nomSalarie, prix } from "@/lib/pdc/regles";
 import { supabaseServeur } from "@/lib/supabase/server";
 
 type Sb = Awaited<ReturnType<typeof supabaseServeur>>;
@@ -42,7 +44,7 @@ async function lire(sb: Sb, id: string) {
   if (error) throw new Error(error.message);
   const { data: s, error: e2 } = await sb.from("signatures").select("titre, statut, groupe").eq("dossier_id", data.dossier_id);
   if (e2) throw new Error(e2.message);
-  return { d: data as unknown as Demande, circuit: circuits(s, "convention") };
+  return { d: data as unknown as Demande, signatures: s, circuit: circuits(s, "convention") };
 }
 /** Une demande déposée, signée ou en cours de signature ne change plus. */
 async function modifiable(sb: Sb, id: string) {
@@ -58,14 +60,18 @@ async function formationId(sb: Sb, intitule: string) {
   if (error) throw new Error(error.message);
   return n.id as string;
 }
-const MEMOIRE_FORMATION = ["objectif", "objectif_pro", "objectifs", "contenu", "moyens_humains", "moyens", "heures", "horaires", "modalite", "distance", "certifiante", "certification", "tarif"];
-/** Textes de la formation repris de la dernière demande sur le même sujet : rien à réécrire. */
+const MEMOIRE_FORMATION = ["objectif", "objectif_pro", "objectifs", "contenu", "domaine", "heures", "matin_debut", "matin_fin", "aprem_debut", "aprem_fin", "modalite", "distance", "certifiante", "certification", "tarif"];
+/** Textes de la formation : la fiche du catalogue d'abord, complétée par la dernière demande sur le même sujet. */
 async function formationConnue(sb: Sb, id: string | null): Promise<Donnees> {
   if (!id) return {};
-  const { data: p } = await sb.from("demandes_pdc").select("donnees, dossiers!inner(formation_id)").eq("dossiers.formation_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (p) return sansVide(Object.fromEntries(MEMOIRE_FORMATION.map((k) => [k, (p.donnees as Donnees)[k]])));
-  const { data: f } = await sb.from("formations").select("duree_heures, objectifs").eq("id", id).maybeSingle();
-  return sansVide({ heures: f?.duree_heures ? String(f.duree_heures) : "", objectifs: f?.objectifs });
+  const [{ data: p }, { data: f }] = await Promise.all([
+    sb.from("demandes_pdc").select("donnees, dossiers!inner(formation_id)").eq("dossiers.formation_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    sb.from("formations").select("duree_heures, objectifs, objectif_pro, domaine, contenu").eq("id", id).maybeSingle(),
+  ]);
+  return {
+    ...(p ? sansVide(Object.fromEntries(MEMOIRE_FORMATION.map((k) => [k, (p.donnees as Donnees)[k]]))) : {}),
+    ...sansVide({ heures: f?.duree_heures ? String(f.duree_heures).replace(".", ",") : "", objectifs: f?.objectifs, objectif_pro: f?.objectif_pro, domaine: f?.domaine, contenu: f?.contenu }),
+  };
 }
 
 /** Ouvre la demande d'un dossier : société, formation et réglages habituels déjà remplis. */
@@ -158,6 +164,13 @@ export async function enregistrerDemande(id: string, _: Etat, f: FormData): Prom
       const ajout = Object.fromEntries(Object.entries(connu).filter(([k, v]) => v != null && e && (e as Record<string, unknown>)[k] == null));
       if (Object.keys(ajout).length) await sb.from("entreprises").update(ajout).eq("id", x.dossiers.entreprise_id);
     }
+    // le catalogue aussi : la prochaine demande sur cette formation sera déjà remplie
+    if (d.intitule) {
+      const f = await formationId(sb, d.intitule), { data: e } = await sb.from("formations").select("duree_heures, objectifs, objectif_pro, domaine, contenu").eq("id", f).single();
+      const connu: Record<string, unknown> = { duree_heures: nombre(d.heures), objectifs: d.objectifs, objectif_pro: d.objectif_pro, domaine: d.domaine, contenu: d.contenu };
+      const ajout = Object.fromEntries(Object.entries(connu).filter(([k, v]) => v != null && e && (e as Record<string, unknown>)[k] == null));
+      if (Object.keys(ajout).length) await sb.from("formations").update(ajout).eq("id", f);
+    }
     await journaliser(sb, m.id, "demande PDC", id, "modification");
     rafraichir(x);
     const e = erreursBlocs(BLOCS_DEMANDE, d);
@@ -225,17 +238,15 @@ export async function retirerSalarie(id: string, salarieId: string) {
   rafraichir(x);
 }
 
-const parOrdre = (l: Demande["salaries_pdc"]) => [...l].sort((a, b) => a.created_at.localeCompare(b.created_at));
-
 export async function faireSignerConvention(id: string, _e: Etat, _f: FormData): Promise<Etat> { // eslint-disable-line @typescript-eslint/no-unused-vars
   return essayer(async () => {
     const { m, sb } = await gestion();
     const x = await modifiable(sb, id), { organisme: o, manques } = lireOrganisme(x.dossiers.organismes), d = x.donnees, salaries = parOrdre(x.salaries_pdc);
-    const bloquants = controlerDemande(d, salaries, manques, aujourdhuiParis()).filter((v) => v.pour === "convention" && v.niveau === "bloquant");
+    const bloquants = controlerDemande(d, salaries, manques, aujourdhuiParis(), !!x.dossiers.formations?.programme).filter((v) => v.pour === "convention" && v.niveau === "bloquant");
     if (bloquants.length) return { erreur: `À corriger avant de faire signer : ${bloquants.map((v) => v.titre).join(", ")}.` };
     if (!d.signataire_email) return { erreur: "Il manque l'e-mail du dirigeant qui signe (rubrique La société)." };
     if (!o.representant_email) return { erreur: "Il manque l'e-mail du représentant de l'organisme (fiche de l'organisme)." };
-    const { octets, zones } = await conventionPdc(d, salaries, o, aujourdhuiParis());
+    const { octets, zones } = await conventionPdc(d, salaries, o, aujourdhuiParis(), await lireProgramme(x));
     const echec = await lancerCircuit({ titre: `Convention de formation · ${d.denomination} · ${d.intitule}`, octets, dossierId: x.dossier_id, par: m.id, signataires: [
       { nom: d.signataire_nom, email: d.signataire_email, zone: zones.societe }, { nom: o.representant_nom, email: o.representant_email, zone: zones.organisme },
     ] });
@@ -245,10 +256,11 @@ export async function faireSignerConvention(id: string, _e: Etat, _f: FormData):
   });
 }
 
-export async function annulerSignatureConvention(id: string, groupe: string) {
+export async function annulerSignature(id: string, doc: "convention" | "certificats" | "attestations") {
   const { m, sb } = await gestion();
-  const { d } = await lire(sb, id);
-  if (d.dossiers.statut !== "a_preparer") throw new Error("La demande est déjà déposée.");
+  const { d, signatures } = await lire(sb, id), groupe = circuits(signatures, doc)?.[0].groupe;
+  if (doc === "convention" && d.dossiers.statut !== "a_preparer") throw new Error("La demande est déjà déposée.");
+  if (!groupe) return;
   const { error } = await sb.from("signatures").update({ statut: "annule" }).eq("groupe", groupe).eq("dossier_id", d.dossier_id);
   if (error) throw new Error(error.message);
   await journaliser(sb, m.id, "demande PDC", id, "signature annulée", { groupe });
@@ -269,11 +281,95 @@ export async function noterDepotPdc(id: string, _: Etat, f: FormData): Promise<E
     const { error: e2 } = await sb.from("taches").insert([
       tache(`Regarder la réponse de ${d.opco ?? "l'OPCO"}`, ajouterJours(le, 7)),
       ...(DATE.test(d.debut ?? "") ? [tache("Accord reçu ? Envoyer convocation, programme, règlement intérieur et livret d'accueil", ajouterJours(d.debut, -7))] : []),
-      ...(DATE.test(d.fin ?? "") ? [tache("Certificats de réalisation, attestations, évaluations, puis facture au montant accordé", ajouterJours(d.fin, 1))] : []),
+      ...(DATE.test(d.fin ?? "") ? [tache("Heures suivies et résultats à noter, certificats et attestations à signer, puis facture au montant accordé", ajouterJours(d.fin, 1))] : []),
     ]);
     if (e2) throw new Error(e2.message);
     await journaliser(sb, m.id, "dossier", x.dossier_id, "dépôt noté");
     rafraichir(x);
     return { message: "Dépôt noté. Les tâches de suivi sont créées." };
+  });
+}
+
+/** Crée la session d'émargement avec les dates et les salariés de la demande, ou y inscrit ceux qui manquent. */
+export async function preparerEmargement(id: string, _: Etat, f: FormData): Promise<Etat> {
+  return essayer(async () => {
+    const { m, sb } = await gestion();
+    const { d: x } = await lire(sb, id), d = x.donnees, seances = demiJournees(d);
+    if (!x.salaries_pdc.length || !d.intitule || !seances) return { erreur: "Complétez d'abord l'intitulé, les dates, les horaires, la durée et les salariés." };
+    let session = x.dossiers.session_id;
+    if (!session) {
+      const nom = champ(f, "formateur_nom");
+      let formateur = champ(f, "formateur_id");
+      if (!formateur && !nom) return { erreur: "Choisissez le formateur, ou écrivez son nom." };
+      if (!formateur) {
+        const { data: connu } = await sb.from("formateurs").select("id").eq("nom", nom!).limit(1);
+        formateur = connu?.[0]?.id ?? null;
+        if (!formateur) {
+          const { data, error } = await sb.from("formateurs").insert({ nom, email: champ(f, "formateur_email")?.toLowerCase() ?? null }).select("id").single();
+          if (error) throw new Error(error.message);
+          formateur = data.id as string;
+        }
+      }
+      const { data: s, error } = await sb.from("sessions").insert({
+        intitule: `${d.intitule} · ${d.denomination}`.slice(0, 200), formation_id: x.dossiers.formations?.id ?? null, organisme_id: x.dossiers.organismes?.id ?? null, date_debut: d.debut, date_fin: d.fin,
+        lieu: lieu(d), distanciel: d.modalite === "distance", formateur_id: formateur, demande_mail: f.get("demande_mail") === "on",
+      }).select("id").single();
+      if (error) throw new Error(error.message);
+      const { error: e2 } = await sb.from("seances").insert(seances.map((q) => ({ ...q, session_id: s.id })));
+      const { data: relie, error: e3 } = e2 ? { data: null, error: e2 } : await sb.from("dossiers").update({ session_id: s.id }).eq("id", x.dossier_id).is("session_id", null).select("id");
+      if (e3 || !relie?.length) { await sb.from("sessions").delete().eq("id", s.id); throw new Error(e3?.message ?? "La session vient d'être créée par quelqu'un d'autre. Rechargez la page."); }
+      session = s.id as string;
+    }
+    const { error } = await sb.from("session_apprenants").upsert(x.salaries_pdc.map((s) => ({ session_id: session, apprenant_id: s.apprenant_id })), { onConflict: "session_id,apprenant_id", ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
+    await journaliser(sb, m.id, "demande PDC", id, "émargement préparé");
+    rafraichir(x);
+    return { message: "L'émargement est prêt." };
+  });
+}
+
+/** Heures réellement suivies et résultat de chaque salarié. Les documents portent la date du jour : ils ne peuvent pas être antidatés. */
+export async function enregistrerFin(id: string, _: Etat, f: FormData): Promise<Etat> {
+  return essayer(async () => {
+    const { m, sb } = await gestion();
+    const { d: x, signatures } = await lire(sb, id), d = x.donnees, le = aujourdhuiParis();
+    if (circuits(signatures, "certificats") || circuits(signatures, "attestations")) return { erreur: "Les documents sont signés ou en cours de signature. Annulez la signature avant de modifier." };
+    if (!d.fin || le < d.fin) return { erreur: "La formation n'est pas terminée." };
+    const session = await lireSession(sb, x.dossiers.session_id), fins: [string, Fin][] = [];
+    for (const s of parOrdre(x.salaries_pdc)) {
+      const nom = nomSalarie(s.donnees), heures = nombre(champ(f, `heures_${s.id}`) ?? ""), resultat = champ(f, `resultat_${s.id}`) ?? "", emargees = heuresEmargees(session, s.apprenant_id);
+      if (heures == null || heures < 0) return { erreur: `${nom} : indiquez les heures suivies (0 si absent).` };
+      if (heures > nombre(d.heures)!) return { erreur: `${nom} : pas plus de ${d.heures} heures, la durée prévue.` };
+      if (emargees != null && heures > emargees) return { erreur: `${nom} : ${String(emargees).replace(".", ",")} heures sont émargées. Le certificat ne peut pas en indiquer plus.` };
+      if (heures && !Object.hasOwn(RESULTATS, resultat)) return { erreur: `${nom} : choisissez le résultat de l'évaluation.` };
+      if (heures && emargees == null && f.get("papier") !== "on") return { erreur: "Cochez la case : il faut avoir les feuilles d'émargement signées." };
+      fins.push([s.id, { heures, resultat, le }]);
+    }
+    for (const [sid, fin] of fins) {
+      const { error } = await sb.from("salaries_pdc").update({ fin }).eq("id", sid);
+      if (error) throw new Error(error.message);
+    }
+    await journaliser(sb, m.id, "demande PDC", id, "fin de formation notée");
+    rafraichir(x);
+    return { message: "Enregistré. Les certificats et les attestations sont prêts." };
+  });
+}
+
+/** Le représentant de l'organisme signe une fois les certificats, une fois les attestations : sa signature est posée sur chaque page. */
+export async function faireSignerFin(id: string, _e: Etat, _f: FormData): Promise<Etat> { // eslint-disable-line @typescript-eslint/no-unused-vars
+  return essayer(async () => {
+    const { m, sb } = await gestion();
+    const { d: x, signatures } = await lire(sb, id), d = x.donnees, { organisme: o } = lireOrganisme(x.dossiers.organismes), formes = stagiairesFormes(parOrdre(x.salaries_pdc));
+    if (!formes.length) return { erreur: "Enregistrez d'abord les heures suivies et les résultats." };
+    if (!o.representant_email) return { erreur: "Il manque l'e-mail du représentant de l'organisme (fiche de l'organisme)." };
+    let echec: string | null = null;
+    for (const [doc, titre, creer] of [["certificats", "Certificats de réalisation", certificatsPdc], ["attestations", "Attestations de formation", attestationsPdc]] as const) {
+      if (circuits(signatures, doc)) continue;
+      const { octets, zones } = await creer(d, formes, o);
+      echec = await lancerCircuit({ titre: `${titre} · ${d.denomination} · ${d.intitule}`, octets, dossierId: x.dossier_id, par: m.id, signataires: [{ nom: o.representant_nom, email: o.representant_email, zone: zones }] }) ?? echec;
+    }
+    await journaliser(sb, m.id, "demande PDC", id, "signature demandée : certificats et attestations");
+    rafraichir(x);
+    return echec ? { erreur: `Les documents sont créés, mais le mail n'est pas parti (${echec}). Copiez les liens dans le tableau.` } : { message: `Envoyé à ${o.representant_nom} : deux documents à signer.` };
   });
 }

@@ -5,7 +5,7 @@ import { empreinte, lienSignature } from "./signature";
 import { supabaseAdmin } from "./supabase/admin";
 import type { Zone } from "./pdfTexte";
 
-export type Signataire = { nom: string; email: string; zone: Zone };
+export type Signataire = { nom: string; email: string; zone: Zone | Zone[] };
 type Ligne = { id: string; jeton: string; titre: string; signataire_nom: string; signataire_email: string };
 
 const inviter = (s: Ligne) => envoyerMail({

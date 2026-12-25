@@ -30,6 +30,7 @@ export function erreursBlocs(blocs: Bloc[], d: Donnees): string[] {
     const v = d[c.k];
     if (!v) continue;
     e(c.type === "date" && !/^(19|20)\d{2}-\d{2}-\d{2}$/.test(v), `${c.l} : date à corriger.`);
+    e(c.type === "heure" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v), `${c.l} : heure à corriger.`);
     e(c.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), `${c.l} : adresse à corriger.`);
     e(c.type === "nombre" && (nombre(v) ?? -1) < 0, `${c.l} : nombre à corriger.`);
     e(c.options && !Object.hasOwn(c.options, v), `${c.l} : choix à refaire.`);

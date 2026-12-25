@@ -53,7 +53,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Demandes PDC
 
-- Champs et marche à suivre de chaque OPCO dans `src/data/pdc.ts`, contrôles et prix dans `src/lib/pdc/regles.ts` (fonctions pures), convention dans `src/lib/pdc/convention.ts`.
-- À revoir chaque année : dates limites, plafonds, règles de subrogation (`PORTAILS`), et la mention de TVA avec le comptable.
-- `salaries_pdc` contient des données sensibles (numéro de sécurité sociale, handicap) : mêmes règles que l'alternance. La convention ne reprend que le nom et le poste.
+- Champs et marche à suivre de chaque OPCO dans `src/data/pdc.ts`, contrôles et prix dans `src/lib/pdc/regles.ts` (fonctions pures), documents dans `src/lib/pdc/convention.ts` et `fin.ts`, sur le papier à en-tête `papier.ts`. Ils suivent mot pour mot les modèles vierges PROPREV du 25/12/2026 : ne pas changer un texte sans l'accord de la direction.
+- Le programme est rangé avec la formation (`formations.programme`, écran `/formations`) et joint à la convention.
+- Certificat et attestation : jamais avant le dernier jour, jamais antidatés, jamais plus d'heures que les heures émargées. Ne jamais y poser une image de signature ou de cachet : seulement une vraie signature en ligne ou sur papier.
+- À revoir chaque année : dates limites, plafonds, règles de subrogation (`PORTAILS`).
+- `salaries_pdc` contient des données sensibles (numéro de sécurité sociale, handicap) : mêmes règles que l'alternance. Les documents ne reprennent que le nom et la civilité.
 - Une demande déposée, ou dont la convention est en signature, ne se modifie plus.
