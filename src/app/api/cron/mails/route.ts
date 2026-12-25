@@ -4,12 +4,13 @@ import { passageCommunication } from "@/lib/communication/passage";
 import { relancerQuestionnaires } from "@/lib/alternance/dossier";
 import { demanderSignaturesDuMoment } from "@/lib/demandes";
 import { passageQualiopi } from "@/lib/qualiopi/suivi";
+import { passageSuites } from "@/lib/suite/moteur";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * Envoie les mails dont l'heure est passée, puis les demandes de signature des demi-journées qui commencent,
- * puis les rappels des questionnaires d'apprentissage, puis les envois et rappels des documents Qualiopi, puis fait avancer les publications LinkedIn et Facebook.
+ * puis les rappels des questionnaires d'apprentissage, puis les dossiers automatiques (contrat, session, attestations, facture), puis les envois et rappels des documents Qualiopi, puis fait avancer les publications LinkedIn et Facebook.
  * Appelé toutes les 5 minutes par Supabase (pg_cron, voir supabase/migrations/0002_cron_mails.sql)
  * et une fois par jour par Vercel en secours. Protégé par CRON_SECRET.
  */
@@ -42,9 +43,11 @@ export async function GET(request: Request) {
   // une erreur ici ne doit pas masquer le résultat des mails programmés
   const demandes = await demanderSignaturesDuMoment().catch((e: Error) => ({ erreur: e.message }));
   const questionnaires = await relancerQuestionnaires(sb).catch((e: Error) => ({ erreur: e.message }));
+  // avant les documents Qualiopi : une convocation programmée pour aujourd'hui part dans le même passage
+  const suites = await passageSuites(sb).catch((e: Error) => ({ erreur: e.message }));
   const qualiopi = await passageQualiopi(sb).catch((e: Error) => ({ erreur: e.message }));
   // une panne de la communication ne doit jamais bloquer les mails ni les signatures
   let communication: unknown;
   try { communication = await passageCommunication(sb); } catch (e) { console.error("Communication :", e); communication = { erreur: true }; }
-  return Response.json({ envoyes, erreurs, demandes, questionnaires, qualiopi, communication });
+  return Response.json({ envoyes, erreurs, demandes, questionnaires, suites, qualiopi, communication });
 }

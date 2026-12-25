@@ -109,6 +109,61 @@ export const BLOCS_SALARIE: Bloc[] = [
   ] },
 ];
 
+// ---------- Sans OPCO : société qui paie elle-même, ou particulier ----------
+export type Client = "opco" | "entreprise" | "particulier";
+/** Qui paie. Rangé dans la demande elle-même (`client`), absent pour une demande à l'OPCO. */
+export const client = (d: Donnees): Client => (d.client === "entreprise" || d.client === "particulier" ? d.client : "opco");
+const sauf = (b: Bloc, ...k: string[]): Bloc => ({ ...b, champs: b.champs.filter((c) => !k.includes(c.k)) });
+const seulement = (b: Bloc, ...k: string[]): Bloc => ({ ...b, champs: b.champs.filter((c) => k.includes(c.k)) });
+
+const [SOCIETE, , FORMATION, FINANCEMENT] = BLOCS_DEMANDE;
+export const BLOCS_ENTREPRISE: Bloc[] = [
+  { ...sauf(SOCIETE, "opco", "naf", "effectif", "idcc"), aide: "La société paie elle-même : pas de demande à l'OPCO." },
+  FORMATION,
+  { ...sauf(FINANCEMENT, "subrogation"), titre: "Le prix" },
+];
+export const BLOCS_PARTICULIER: Bloc[] = [
+  { titre: "La personne", aide: "Elle paie elle-même sa formation. C'est elle qui signe le contrat.", champs: [
+    { k: "nom", l: "Nom de naissance", requis: true },
+    { k: "nom_usage", l: "Nom d'usage" },
+    { k: "prenom", l: "Prénom", requis: true },
+    { k: "sexe", l: "Sexe", options: { F: "Féminin", M: "Masculin" }, requis: true },
+    { k: "voie", l: "Adresse (n° et rue)", requis: true },
+    { k: "cp", l: "Code postal", requis: true, max: 5 },
+    { k: "commune", l: "Ville", requis: true },
+    { k: "courriel", l: "E-mail", type: "email", requis: true, aide: "Le contrat à signer, la convocation et l'attestation y sont envoyés." },
+    { k: "telephone", l: "Téléphone" },
+  ] },
+  { titre: "La formation", aide: "Le code du travail demande toutes ces informations dans le contrat (article L.6353-4).", champs: [
+    ...FORMATION.champs.filter((c) => !["objectif", "type", "domaine", "secteur", "objectif_pro"].includes(c.k)).map((c) => (c.k !== "lieu" ? c : { ...c, options: Object.fromEntries(Object.entries(c.options!).filter(([k]) => k !== "societe")) })),
+    { k: "prerequis", l: "Niveau ou connaissances demandés avant l'entrée", type: "long", requis: true, aide: "Écrivez « Aucun » s'il n'y en a pas." },
+    { k: "groupe", l: "Nombre de stagiaires dans le groupe", type: "nombre", requis: true, aide: "Le maximum prévu." },
+    { k: "formateur_titres", l: "Diplômes, titres ou références du formateur", type: "long", requis: true, aide: "Ex. : formateur certifié, 10 ans d'expérience du métier." },
+    { k: "moyens", l: "Moyens pédagogiques et techniques", type: "long", requis: true },
+    { k: "evaluation", l: "Comment les acquis sont vérifiés", type: "long", requis: true },
+  ] },
+  { titre: "Le paiement", aide: "La loi interdit de demander un paiement avant la fin du délai de rétractation, puis plus de 30 % avant la formation (article L.6353-6).", champs: [
+    ...seulement(FINANCEMENT, "tarif", "forfait", "frais").champs,
+    { k: "acompte", l: "Paiement après le délai de rétractation (€)", type: "nombre", aide: "Facultatif, 30 % du prix au plus. Il est déduit de la facture finale." },
+    { k: "echeancier", l: "Comment le reste est payé", type: "long", requis: true, aide: "Au fur et à mesure de la formation, ou à la fin." },
+    { k: "mention_tva", l: "Mention de TVA", options: MENTIONS_TVA, requis: true, aide: "Elle doit être la même sur vos factures." },
+  ] },
+];
+/** Salarié d'une société qui paie elle-même : aucune donnée demandée par un OPCO, donc pas de numéro de sécurité sociale. */
+export const BLOCS_STAGIAIRE: Bloc[] = [{ titre: "Le stagiaire", champs: [
+  ...seulement(BLOCS_SALARIE[0], "nom", "nom_usage", "prenom", "sexe").champs,
+  { k: "courriel", l: "E-mail", type: "email", aide: "Pour la convocation, l'émargement et l'attestation." },
+  { k: "telephone", l: "Téléphone" }, { k: "poste", l: "Poste occupé" },
+] }];
+export const blocsDemande = (d: Donnees) => ({ opco: BLOCS_DEMANDE, entreprise: BLOCS_ENTREPRISE, particulier: BLOCS_PARTICULIER })[client(d)];
+export const blocsStagiaire = (d: Donnees) => (client(d) === "opco" ? BLOCS_SALARIE : BLOCS_STAGIAIRE);
+export const PARTICULIER_DEFAUT: Donnees = {
+  client: "particulier", matin_debut: "09:00", matin_fin: "12:00", aprem_debut: "13:00", aprem_fin: "17:00", modalite: "presentiel", lieu: "centre", certifiante: "non", tarif: "25", mention_tva: "261", prerequis: "Aucun", groupe: "10",
+  moyens: "Apports du formateur, exercices et études de cas. Supports remis au stagiaire, ordinateur et support de projection.",
+  evaluation: "Questionnaire à l'entrée, exercices pendant la formation et évaluation des acquis par le formateur à la fin.",
+  echeancier: "Le reste est payé en une fois, à la fin de la formation, à réception de la facture.",
+};
+
 /** Valeurs proposées pour une nouvelle demande, d'après les modèles ; tout reste modifiable. */
 export const DEMANDE_DEFAUT: Donnees = {
   objectif: "adaptation", matin_debut: "09:00", matin_fin: "12:00", aprem_debut: "13:00", aprem_fin: "17:00", modalite: "presentiel", lieu: "centre", type: "intra", certifiante: "non", tarif: "25", mention_tva: "261", dedit: "7",

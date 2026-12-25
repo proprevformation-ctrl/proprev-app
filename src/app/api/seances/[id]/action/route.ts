@@ -1,6 +1,6 @@
 import { gererSeance } from "@/lib/acces";
 import { demanderSignatures } from "@/lib/demandes";
-import { creerPasse, emargementsSeance, empreinteListe, etatSeance } from "@/lib/emargement";
+import { creerPasse, emargementsSeance, etatSeance, figerSeance } from "@/lib/emargement";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const non = (erreur: string, status = 409) => Response.json({ erreur }, { status });
@@ -39,13 +39,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/seances/[id
     if (etat === "a_venir") return non("La séance n'a pas commencé.");
     const liste = await emargementsSeance(admin, id);
     if (!liste.some((e) => e.formateur_id)) return non("Le formateur doit signer avant de clôturer.");
-    const { data, error } = await admin.from("seances").update({ cloturee_le: new Date().toISOString(), cloturee_par: g.acteur, empreinte_cloture: empreinteListe(liste) })
-      .eq("id", id).is("cloturee_le", null).select("id");
-    if (error || !data?.length) return non("Clôture impossible. Réessayez.");
-    // une signature arrivée au même instant doit entrer dans l'empreinte ; après la clôture, la base n'en accepte plus
-    const finale = empreinteListe(await emargementsSeance(admin, id));
-    if (finale !== empreinteListe(liste)) await admin.from("seances").update({ empreinte_cloture: finale }).eq("id", id);
-    await noter("séance clôturée", { signatures: liste.length });
+    const fige = await figerSeance(admin, id, g.acteur);
+    if (!fige) return non("Clôture impossible. Réessayez.");
+    await noter("séance clôturée", fige);
     return Response.json({ ok: true });
   }
   return non("Action inconnue.", 400);

@@ -1,4 +1,4 @@
-import { BLOCS_DEMANDE, BLOCS_SALARIE, CENTRE, PORTAILS } from "@/data/pdc";
+import { BLOCS_DEMANDE, BLOCS_SALARIE, blocsDemande, blocsStagiaire, CENTRE, client, PORTAILS } from "@/data/pdc";
 import type { Donnees } from "@/data/alternance";
 import { nombre } from "../alternance/calculs";
 import { erreursBlocs, manquesBlocs } from "../alternance/controles";
@@ -71,19 +71,28 @@ export function prix(d: Donnees, nb: number) {
 
 const liste = (l: string[]) => l.join(", ") + ".";
 
-/** Contrôles avant la convention et avant le dépôt, d'après la procédure PDC. */
-export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganisme: string[], jour: string, programme: boolean): Controle[] {
+/** Contrôles avant la convention et avant le dépôt, d'après la procédure PDC. `accepte` : document déjà signé, la formation peut avoir commencé. */
+export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganisme: string[], jour: string, programme: boolean, accepte = false): Controle[] {
   const v: Controle[] = [];
   const non = (faux: unknown, pour: Controle["pour"], titre: string, detail: string, niveau: Verdict["niveau"] = "bloquant") => { if (faux) v.push({ pour, niveau, titre, detail }); };
-  const m1 = manquesBlocs(garder(BLOCS_DEMANDE, POUR_CONVENTION, true), d), m2 = manquesBlocs(garder(BLOCS_DEMANDE, POUR_CONVENTION, false), d);
-  non(m1.length, "convention", "Société et formation à compléter", liste(m1));
-  non(m2.length, "depot", "Société et formation à compléter", liste(m2));
-  for (const t of erreursBlocs(BLOCS_DEMANDE, d)) non(true, "convention", "Société et formation", t);
+  const qui = client(d), direct = qui !== "opco", quoi = qui === "particulier" ? "Personne et formation" : "Société et formation", blocs = blocsDemande(d);
+  // sans OPCO il n'y a pas de dépôt : tout se règle avant la signature
+  const tout = direct ? new Set(blocs.flatMap((b) => b.champs.map((c) => c.k))) : POUR_CONVENTION;
+  const m1 = manquesBlocs(garder(blocs, tout, true), d), m2 = manquesBlocs(garder(blocs, tout, false), d);
+  non(m1.length, "convention", `${quoi} à compléter`, liste(m1));
+  non(m2.length, "depot", `${quoi} à compléter`, liste(m2));
+  for (const t of erreursBlocs(blocs, d)) non(true, "convention", quoi, t);
   non(manquesOrganisme.length, "convention", "Fiche de l'organisme à compléter", liste(manquesOrganisme));
 
   non(!salaries.length, "convention", "Aucun salarié", "Ajoutez au moins un salarié à former.");
   const nirs = new Map<string, string>();
-  for (const { donnees } of salaries) {
+  if (qui === "entreprise") for (const { donnees } of salaries) {
+    const nom = nomSalarie(donnees), n = manquesBlocs(blocsStagiaire(d), donnees);
+    non(n.length, "convention", nom, `À compléter : ${liste(n)}`);
+    for (const t of erreursBlocs(blocsStagiaire(d), donnees)) non(true, "convention", nom, t);
+    non(!donnees.courriel, "convention", nom, "Sans e-mail, il ne recevra ni convocation ni attestation : la société les reçoit, et il signe sur l'appareil du formateur.", "attention");
+  }
+  if (!direct) for (const { donnees } of salaries) {
     const s = { ...donnees, opco: d.opco ?? "" }, nom = nomSalarie(s);
     const n1 = manquesBlocs(garder(BLOCS_SALARIE, NOM, true), s), n2 = manquesBlocs(garder(BLOCS_SALARIE, NOM, false), s);
     non(n1.length, "convention", nom, `À compléter : ${liste(n1)}`);
@@ -105,14 +114,15 @@ export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganis
       if (n > calendaires) non(true, "convention", "Durée et dates ne vont pas ensemble", `${d.heures} h font ${n} jours avec ces horaires, mais les dates n'en couvrent que ${calendaires}.`);
       else non(!joursFormation(d), "convention", "Dates exactes à écrire", `${d.heures} h font ${n} jour${n > 1 ? "s" : ""} avec ces horaires. Écrivez les ${n} dates dans « Dates exactes » : la première et la dernière doivent être celles de la période.`);
     }
-    non(d.debut <= jour, "depot", "Formation déjà commencée", "La demande doit être déposée avant le premier jour. Choisissez d'autres dates.");
+    non(!(direct && accepte) && d.debut <= jour, direct ? "convention" : "depot", "Formation déjà commencée", direct ? "Le document doit être signé avant le premier jour. Choisissez d'autres dates." : "La demande doit être déposée avant le premier jour. Choisissez d'autres dates.");
+    if (qui === "particulier") non(d.debut > jour && ajouterJours(jour, 15) > d.debut, "convention", "Délai de rétractation de 14 jours", "La personne pourra encore se rétracter après le début de la formation. Aucun paiement ne peut être demandé avant la fin de ce délai.", "attention");
     const delai = portail?.delai ?? 15;
-    non(d.debut > jour && ajouterJours(jour, delai) > d.debut, "depot", "Dates trop proches", `Déposez au moins ${delai} jours avant le début. ${portail?.delaiNote ?? ""}`.trim(), "attention");
+    non(!direct && d.debut > jour && ajouterJours(jour, delai) > d.debut, "depot", "Dates trop proches", `Déposez au moins ${delai} jours avant le début. ${portail?.delaiNote ?? ""}`.trim(), "attention");
   }
   for (const [a, b, t] of [[d.matin_debut, d.matin_fin, "matin"], [d.aprem_debut, d.aprem_fin, "après-midi"]]) non(a && b && b <= a, "convention", "Horaires", `La fin doit être après le début (${t}).`);
   non(d.matin_fin && d.aprem_debut && d.aprem_debut < d.matin_fin, "convention", "Horaires", "L'après-midi commence avant la fin du matin.");
-  non(!programme && !d.contenu, "convention", "Programme de la formation manquant", "La convention l'annonce en annexe 1. Ajoutez le PDF ci-dessous : il servira aussi pour les prochaines demandes.", "attention");
-  non(!programme && !d.contenu, "depot", "Programme de la formation manquant", "Chaque OPCO le demande avec la convention.");
+  non(!direct && !programme && !d.contenu, "convention", "Programme de la formation manquant", "La convention l'annonce en annexe 1. Ajoutez le PDF ci-dessous : il servira aussi pour les prochaines demandes.", "attention");
+  non(!programme && !d.contenu, direct ? "convention" : "depot", "Programme de la formation manquant", direct ? "Il doit être joint au document à signer." : "Chaque OPCO le demande avec la convention.");
   non((nombre(d.distance) ?? 0) > (heures ?? Infinity), "convention", "Heures à distance", "Elles dépassent la durée totale.");
   non((d.modalite === "presentiel" && nombre(d.distance)) || (d.modalite === "presentiel" && d.lieu === "distance") || (d.modalite === "distance" && d.lieu && d.lieu !== "distance"), "convention", "Modalité et lieu ne vont pas ensemble", "Vérifiez la modalité, le lieu et les heures à distance.");
 
@@ -120,6 +130,7 @@ export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganis
     const budget = nombre(d.budget), acompte = nombre(d.acompte) ?? 0;
     non(budget != null && p.total > budget, "depot", "Prix au-dessus du budget restant", "Réduisez le prix ou le nombre de salariés, ou prévoyez un reste à payer par la société.");
     non(acompte > p.total, "convention", "Acompte", "Il dépasse le prix total.");
+    non(qui === "particulier" && acompte > Math.round(p.total * 30) / 100, "convention", "Premier paiement trop élevé", "Un particulier ne peut pas payer plus de 30 % du prix avant la formation (article L.6353-6 du code du travail).");
     if (d.opco === "Constructys" && heures && n) {
       const horaire = p.pedagogique / heures / Math.max(salaries.length, 1);
       non(horaire > 24, "depot", "Tarif au-dessus du plafond Constructys", "Bâtiment, règle 2026 : 24 € HT de l'heure par salarié.", "attention");

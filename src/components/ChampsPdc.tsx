@@ -1,15 +1,15 @@
 "use client";
 import { useState } from "react";
 import type { Champ, Donnees } from "@/data/alternance";
-import { BLOCS_DEMANDE, BLOCS_SALARIE } from "@/data/pdc";
+import { BLOCS_DEMANDE, BLOCS_ENTREPRISE, BLOCS_PARTICULIER, BLOCS_SALARIE, BLOCS_STAGIAIRE } from "@/data/pdc";
 import { erreursChamps, estRequis } from "@/lib/alternance/controles";
 
-const PARTIES = { demande: BLOCS_DEMANDE, salarie: BLOCS_SALARIE };
+const PARTIES = { opco: BLOCS_DEMANDE, entreprise: BLOCS_ENTREPRISE, particulier: BLOCS_PARTICULIER, salarie: BLOCS_SALARIE, stagiaire: BLOCS_STAGIAIRE };
 const OUINON = { oui: "Oui", non: "Non" };
 const court = (c: Champ) => c.type === "date" || c.type === "heure";
 
 /**
- * Champs d'une demande PDC. Chaque erreur s'affiche en rouge sous sa case, dès qu'on la quitte, et n'empêche jamais d'enregistrer.
+ * Champs d'une demande PDC, selon qui paie : OPCO, société ou particulier. Chaque erreur s'affiche en rouge sous sa case, dès qu'on la quitte, et n'empêche jamais d'enregistrer.
  * `dejaEnregistre` : la fiche a déjà été enregistrée, les oublis se voient tout de suite.
  */
 export default function ChampsPdc({ partie, d, opco, dejaEnregistre = false }: { partie: keyof typeof PARTIES; d: Donnees; opco?: string; dejaEnregistre?: boolean }) {

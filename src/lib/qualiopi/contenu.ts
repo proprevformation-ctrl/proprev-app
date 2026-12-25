@@ -22,12 +22,20 @@ export function lireBlocs(texte?: string | null, rncp?: string | null) {
   return blocs;
 }
 
+/** Un objectif par ligne, avec ou sans tiret. */
+export const lireObjectifs = (t?: string | null) => (t ?? "").split("\n").map((x) => x.trim().replace(/^[-•*–]\s*/, "")).filter(Boolean);
+
 const VIDE = "à préciser";
-export function developper(m: Modele, v: Variables, blocs: ReturnType<typeof lireBlocs>, bloc: number | null): { sections: SectionPrete[]; manques: string[] } {
+export function developper(m: Modele, v: Variables, blocs: ReturnType<typeof lireBlocs>, bloc: number | null, stagiaires: string[] = []): { sections: SectionPrete[]; manques: string[] } {
   const manques = new Set<string>();
   const t = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => { if (v[k]) return v[k]; manques.add(k); return VIDE; });
   const lignes = (l: Grille["lignes"]) => {
     if (Array.isArray(l)) return l.map(t);
+    if (l === "objectifs" || l === "stagiaires") {
+      const x = l === "stagiaires" ? stagiaires : lireObjectifs(v.objectifs);
+      if (!x.length) manques.add(l);
+      return x;
+    }
     const r = l === "blocs" ? blocs.map((b) => b.titre) : l === "bloc" ? blocs[(bloc ?? 0) - 1]?.competences ?? [] : blocs.flatMap((b) => b.competences.length ? b.competences : [b.titre]);
     if (!r.length) manques.add("blocs");
     return r;

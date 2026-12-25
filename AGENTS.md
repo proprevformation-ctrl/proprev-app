@@ -67,3 +67,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Ne pas renommer la clé (`k`, `grille`, `lignes`) d'un champ en service : les réponses déjà reçues y sont attachées.
 - Un document archivé est figé par la base. Pour le corriger : le retirer avec un motif et en refaire un, ou une « mention complémentaire ».
 - Tout mail d'un document passe par `envoyerEtTracer` : c'est la preuve d'envoi.
+
+## Dossiers automatiques
+
+- `src/lib/suite/etapes.ts` dit où en est un dossier (fonctions pures) ; l'écran et `moteur.ts` lisent les mêmes faits. Une nouvelle étape s'ajoute aux deux endroits.
+- Une ligne dans `suites` par dossier : rien ne part sans elle. `envois_suite` réserve chaque envoi avant qu'il parte et sert de preuve : ne jamais envoyer un mail de ce module sans passer par `envoyerUneFois`.
+- Le moteur ne signe jamais à la place de quelqu'un, ne crée aucun document de fin avant le dernier jour, et ne compte que les heures émargées. En cas de doute (absence, acompte, contradiction entre émargement et fiche du formateur), il s'arrête et demande à une personne.
+- La facture part seule seulement si le dossier est réglé ainsi et qu'aucune vérification n'est demandée. Numéro et PDF sont créés ensemble (`src/lib/pdc/facturer.ts`).
+- PostgREST réapplique les filtres `.or()` aux lignes modifiées : sur un `update`, un `.or()` qui porte sur une colonne modifiée ne renvoie rien. Utiliser `.eq()` ou `.is()`.
