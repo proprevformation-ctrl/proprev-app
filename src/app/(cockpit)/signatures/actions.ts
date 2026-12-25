@@ -47,6 +47,9 @@ export async function demanderSignature(_e: { message?: string; erreur?: string 
 export async function annulerSignature(id: string) {
   const sb = await supabaseServeur();
   const { data } = await sb.from("signatures").update({ statut: "annule" }).eq("id", id).eq("statut", "en_attente").select("groupe").maybeSingle();
-  if (data?.groupe) await sb.from("signatures").update({ statut: "annule" }).eq("groupe", data.groupe).eq("statut", "a_venir");
+  if (data?.groupe) {
+    await sb.from("signatures").update({ statut: "annule" }).eq("groupe", data.groupe).eq("statut", "a_venir");
+    await sb.from("documents_qualiopi").update({ statut: "a_traiter", groupe: null }).eq("groupe", data.groupe).eq("statut", "en_signature");
+  }
   revalidatePath("/signatures");
 }

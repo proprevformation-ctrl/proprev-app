@@ -7,7 +7,7 @@ export default async function TableauDeBord() {
   const m = await moi();
   const sb = await supabaseServeur();
   const aujourdHui = new Date().toISOString().slice(0, 10);
-  const [dossiers, taches, mails, signatures, affaires, posts, demandes, propositions] = await Promise.all([
+  const [dossiers, taches, mails, signatures, affaires, posts, demandes, propositions, qualiopi] = await Promise.all([
     sb.from("dossiers").select("id, statut, date_debut, date_depot"),
     sb.from("taches").select("id, titre, echeance, priorite, statut, responsable").neq("statut", "fait").order("echeance", { nullsFirst: false }),
     sb.from("mails_programmes").select("id, destinataire, sujet, envoyer_le, statut").in("statut", ["programme", "erreur"]).order("envoyer_le").limit(5),
@@ -16,6 +16,7 @@ export default async function TableauDeBord() {
     sb.from("publications").select("id", { count: "exact", head: true }).in("statut", ["brouillon", "erreur"]),
     sb.from("candidatures").select("id", { count: "exact", head: true }).eq("statut", "nouveau"),
     sb.from("propositions_ia").select("id", { count: "exact" }).eq("statut", "a_valider").limit(1),
+    sb.from("documents_qualiopi").select("id", { count: "exact", head: true }).in("statut", ["a_traiter", "brouillon"]),
   ]);
   const D = dossiers.data ?? [];
   const T = taches.data ?? [];
@@ -41,6 +42,7 @@ export default async function TableauDeBord() {
         <Link className={"kpi " + (enRetard.length ? "crit" : "ok")} href="/taches"><b>{enRetard.length}</b><span>tâches en retard</span></Link>
         <Link className="kpi warn" href="/dossiers?statut=en_analyse"><b>{compte("depose") + compte("en_analyse")}</b><span>dossiers en attente du financeur</span></Link>
         <Link className="kpi" href="/dossiers?statut=realise"><b>{compte("realise")}</b><span>formations réalisées à facturer</span></Link>
+        {!!qualiopi.count && <Link className="kpi warn" href="/qualiopi"><b>{qualiopi.count}</b><span>documents Qualiopi à terminer</span></Link>}
         <Link className={"kpi " + (affairesSansSuite ? "warn" : "ok")} href="/affaires"><b>{affairesSansSuite}</b><span>affaires sans prochaine action datée</span></Link>
         <Link className={"kpi " + (demandes.count ? "warn" : "ok")} href="/vivier"><b>{demandes.count ?? 0}</b><span>nouvelles demandes à rappeler (vivier)</span></Link>
         <Link className={"kpi " + (posts.count ? "warn" : "ok")} href="/communication"><b>{posts.count ?? 0}</b><span>posts à relire et valider</span></Link>

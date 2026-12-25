@@ -48,3 +48,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Les fiches contiennent des données sensibles (numéro de sécurité sociale, handicap) : direction et gestion seulement, jamais dans un journal, un mail, une tâche ou une demande à Claude.
 - Un document en cours de signature ou signé ne se modifie pas : il faut annuler le circuit et recommencer.
 - Le dépôt à l'OPCO est fait à la main sur son portail. L'envoi direct (API Convergence) demande, pour chaque OPCO, la clé du CFA et des identifiants d'éditeur.
+
+## Documents Qualiopi
+
+- Modèles, indicateurs et réglages dans `src/data/qualiopi.ts` : ni nom, ni téléphone, ni adresse dans les textes, ils viennent des réglages ou des fiches. Lecture et contrôle des réponses dans `src/lib/qualiopi/contenu.ts` (fonctions pures), étapes d'un document dans `suivi.ts`, archivage et preuves d'envoi dans `archive.ts`.
+- Les intitulés des 33 indicateurs sont des résumés maison, pas le texte officiel. À revoir à chaque changement du référentiel, après lecture de la source.
+- Ne pas renommer la clé (`k`, `grille`, `lignes`) d'un champ en service : les réponses déjà reçues y sont attachées.
+- Un document archivé est figé par la base. Pour le corriger : le retirer avec un motif et en refaire un, ou une « mention complémentaire ».
+- Tout mail d'un document passe par `envoyerEtTracer` : c'est la preuve d'envoi.
