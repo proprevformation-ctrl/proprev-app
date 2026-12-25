@@ -18,6 +18,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Vivier | Demandes reçues par les formulaires publics `/rejoindre/alternant`, `/rejoindre/entreprise` et `/rejoindre/formateur` ; un clic crée la fiche |
 | Dossiers et financements | Rangés par type, puis par promotion (OPCO puis session pour le PDC), à chaque étape ; calendrier du mois ou de l'année ; export Excel, PDF et agenda. Un dossier par financement, contrôles automatiques avant dépôt et avant facture, apprenants, tâches |
 | Alternance | Un contrat d'apprentissage de bout en bout : questionnaires en ligne de l'employeur et de l'apprenti (rappel toutes les 48 heures), contrôles, Cerfa 10103*14 et convention remplis, signatures l'une après l'autre, suivi du dépôt et de l'accord OPCO, échéancier au prorata, factures, certificats de réalisation, rupture et avoirs. Réservé à la direction et à la gestion |
+| Documents Qualiopi | 33 modèles classés par indicateur : création, envoi, remplissage en ligne par les apprenants, entreprises, formateurs et financeurs, signatures, rappels tous les 3 jours, parcours d'une session programmé en un clic, preuve d'envoi, archives figées, dépôt d'un zip existant, dossier d'audit à télécharger. Réservé à la direction et à la gestion |
 | Facturation | Numérotation unique FA-AAAA-NNN tirée par la base, visible seulement par direction et gestion |
 | Sessions et émargement | Une séance par demi-journée ; signature par QR code tournant, lien personnel par mail, appareil du formateur ou feuille papier scannée ; clôture figée ; feuille PDF avec preuves |
 | Espaces personnels | Lien propre à chaque apprenant et formateur : signer, tenir la séance, cours, documents (`/espace/…`, sans compte) |
@@ -62,6 +63,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 9. Agents Claude avec l'abonnement : exécuter `supabase/migrations/0040_agents_claude.sql` avant de déployer, puis créer la clé dans l'écran Équipe IA (voir `docs/agents-claude.md`).
 10. Bilan annuel : exécuter `supabase/migrations/0060_bpf.sql` avant de déployer le code qui l'utilise.
 11. Alternance : exécuter `supabase/migrations/0070_alternance.sql` avant de déployer le code qui l'utilise, puis remplir l'écran Alternance > Identité du CFA (UAI, représentant, IBAN…).
+12. Documents Qualiopi : exécuter `supabase/migrations/0080_qualiopi.sql` avant de déployer le code qui l'utilise, puis remplir l'écran Documents Qualiopi > Réglages (référents, signataire, horaires, blocs).
 
 ## LinkedIn, Facebook et vivier
 
