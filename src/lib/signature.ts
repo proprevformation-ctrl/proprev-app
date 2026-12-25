@@ -23,11 +23,12 @@ export function latin(t: string) {
   }).join("");
 }
 
+type Emplacement = { page: number; x: number; y: number; l: number; h: number };
 type Preuve = {
   titre: string; signataire: string; email: string; signeLe: Date; ip: string; agent: string;
   empreinteOriginale: string; reference: string;
-  /** Emplacement prévu dans le document (page à partir de 0) ; sinon en bas de la dernière page. */
-  zone?: { page: number; x: number; y: number; l: number; h: number } | null;
+  /** Emplacements prévus dans le document (page à partir de 0) ; sinon en bas de la dernière page. */
+  zone?: Emplacement | Emplacement[] | null;
 };
 
 /**
@@ -40,8 +41,8 @@ export async function apposerSignature(pdf: Uint8Array, signaturePng: Uint8Array
   const gras = await doc.embedFont(StandardFonts.HelveticaBold);
   const image = await doc.embedPng(signaturePng);
   const mention = latin(`Signé par ${p.signataire} le ${p.signeLe.toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`);
-  if (p.zone) {
-    const { x, y, l, h } = p.zone, page = doc.getPage(p.zone.page), t = image.scaleToFit(l, h - 10);
+  if (p.zone) for (const { x, y, l, h, page: no } of [p.zone].flat()) {
+    const page = doc.getPage(no), t = image.scaleToFit(l, h - 10);
     page.drawImage(image, { x, y: y + 9, ...t });
     page.drawText(mention, { x, y: y + 1, size: Math.min(6.5, (l / police.widthOfTextAtSize(mention, 100)) * 100), font: police, color: rgb(0.2, 0.2, 0.2) });
   } else {

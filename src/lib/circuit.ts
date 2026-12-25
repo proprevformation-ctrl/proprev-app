@@ -6,7 +6,7 @@ import { supabaseAdmin } from "./supabase/admin";
 import type { Zone } from "./pdfTexte";
 import { archiverSigne } from "./qualiopi/archive";
 
-export type Signataire = { nom: string; email: string; zone: Zone | null };
+export type Signataire = { nom: string; email: string; zone: Zone | Zone[] | null };
 type Ligne = { id: string; jeton: string; titre: string; signataire_nom: string; signataire_email: string };
 
 export const inviter = (s: Ligne, relance = false) => envoyerMail({

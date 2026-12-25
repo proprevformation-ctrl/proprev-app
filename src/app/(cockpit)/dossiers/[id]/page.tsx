@@ -6,6 +6,7 @@ import { controlerDossier } from "@/lib/controles";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { dateFr, euros, STATUTS_DOSSIER, STATUTS_TACHE, TYPES_DOSSIER } from "@/lib/format";
 import { ouvrirContrat } from "../../alternance/actions";
+import { ouvrirDemande } from "../pdc/actions";
 import { ajouterApprenant, ajouterTacheDossier, creerFacture, modifierDossier } from "../actions";
 
 export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]">) {
@@ -28,6 +29,8 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
   ]);
   const alternance = argent && d.type === "alternance";
   const { data: contrat } = alternance ? await sb.from("contrats_alternance").select("id, apprenant_id").eq("dossier_id", id).maybeSingle() : { data: null };
+  const pdc = argent && d.type === "pdc";
+  const { data: demande } = pdc ? await sb.from("demandes_pdc").select("id").eq("dossier_id", id).maybeSingle() : { data: null };
   const ent = d.entreprises as { id: string; nom: string; effectif: number | null } | null;
   const apprenants = (liens ?? []).map((l) => l.apprenants as unknown as { id: string; nom: string; prenom: string | null; email: string | null; etat_dossier: string });
   const verdicts = controlerDossier(d, { nbApprenants: apprenants.length, effectif: ent?.effectif ?? null, factures: factures ?? [] });
@@ -43,7 +46,9 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
         <div className="barre">
           <span className="pastille info">{STATUTS_DOSSIER[d.statut]}</span>
           {contrat && <Link className="bouton principal" href={`/alternance/${contrat.id}`}>Contrat d&apos;apprentissage</Link>}
-          <Link className={"bouton" + (contrat ? "" : " principal")} href={`/dossiers/${id}/depot`}>Fiche de dépôt</Link>
+          {demande && <Link className="bouton principal" href={`/dossiers/pdc/${demande.id}`}>Demande PDC et convention</Link>}
+          {pdc && !demande && d.statut === "a_preparer" && <form action={ouvrirDemande.bind(null, id)}><button className="bouton principal">Préparer la demande et la convention</button></form>}
+          {!demande && <Link className={"bouton" + (contrat || (pdc && d.statut === "a_preparer") ? "" : " principal")} href={`/dossiers/${id}/depot`}>Fiche de dépôt</Link>}
           <Link className="bouton" href={`/mails?dossier=${id}`}>Programmer un mail</Link>
           <Link className="bouton" href={`/signatures?dossier=${id}`}>Faire signer</Link>
         </div>

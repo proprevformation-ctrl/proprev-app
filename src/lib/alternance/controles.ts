@@ -1,4 +1,4 @@
-import { BLOCS, PARTIES, type Champ, type Contrat, type Donnees, type Partie } from "@/data/alternance";
+import { BLOCS, PARTIES, type Bloc, type Champ, type Contrat, type Donnees, type Partie } from "@/data/alternance";
 import type { Verdict } from "../controles";
 import { ajouterJours } from "../dates";
 import { age, ajouterMois, limiteDepot, nbJours, niveau6, nombre, periodesRemuneration } from "./calculs";
@@ -17,36 +17,45 @@ export function siretValide(t?: string) {
 const requis = (c: Champ, d: Donnees) => c.requis === true || (typeof c.requis === "function" && c.requis(d));
 
 /** Champs obligatoires encore vides dans une partie. */
-export function manques(partie: Partie, d: Donnees) {
-  return BLOCS[partie].flatMap((b) => b.champs.filter((c) => requis(c, d) && !d[c.k]?.trim()).map((c) => `${c.l}${/^(ma\d|rl|lieu)_/.test(c.k) ? ` (${b.titre.toLowerCase()})` : ""}`));
+export const manques = (partie: Partie, d: Donnees) => manquesBlocs(BLOCS[partie], d);
+export function manquesBlocs(blocs: Bloc[], d: Donnees) {
+  return blocs.flatMap((b) => b.champs.filter((c) => requis(c, d) && !d[c.k]?.trim()).map((c) => `${c.l}${/^(ma\d|rl|lieu)_/.test(c.k) ? ` (${b.titre.toLowerCase()})` : ""}`));
 }
 
-/** Erreurs de saisie qu'on peut montrer tout de suite à la personne qui remplit. */
-export function erreurs(partie: Partie, d: Donnees): string[] {
+/** Format des réponses : dates, e-mails, nombres, choix, SIRET, codes postaux. */
+export function erreursBlocs(blocs: Bloc[], d: Donnees): string[] {
   const l: string[] = [];
   const e = (faux: unknown, t: string) => { if (faux) l.push(t); };
-  for (const c of BLOCS[partie].flatMap((b) => b.champs)) {
+  for (const c of blocs.flatMap((b) => b.champs)) {
     const v = d[c.k];
     if (!v) continue;
     e(c.type === "date" && !/^(19|20)\d{2}-\d{2}-\d{2}$/.test(v), `${c.l} : date à corriger.`);
+    e(c.type === "heure" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v), `${c.l} : heure à corriger.`);
     e(c.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), `${c.l} : adresse à corriger.`);
     e(c.type === "nombre" && (nombre(v) ?? -1) < 0, `${c.l} : nombre à corriger.`);
     e(c.options && !Object.hasOwn(c.options, v), `${c.l} : choix à refaire.`);
     e(/(^|_)siret$/.test(c.k) && !siretValide(v), `${c.l} : ce SIRET n'est pas valable, vérifiez les 14 chiffres.`);
     e(/(^|_)cp$/.test(c.k) && !/^\d{5}$/.test(v), `${c.l} : 5 chiffres attendus.`);
     e(/uai$/.test(c.k) && !/^\d{7}[A-Z]$/i.test(v), `${c.l} : 7 chiffres et une lettre attendus.`);
+    e(c.k === "naf" && !/^\d{4}[A-Z]$/i.test(v.replace(/\W/g, "")), "Code APE : 4 chiffres et une lettre attendus.");
+    e(c.k === "idcc" && !/^\d{1,4}$/.test(v), "Code IDCC : 4 chiffres attendus.");
   }
-  if (partie === "employeur") {
-    e(d.naf && !/^\d{4}[A-Z]$/i.test(d.naf.replace(/\W/g, "")), "Code APE : 4 chiffres et une lettre attendus.");
-    e(d.idcc && !/^\d{1,4}$/.test(d.idcc), "Code IDCC : 4 chiffres attendus.");
-    e(d.attestation_maitre === "non" || d.attestation_pieces === "non", "Les deux attestations de l'employeur sont nécessaires pour déposer le contrat.");
-    e(d.ma1_courriel && d.ma1_courriel === d.ma2_courriel, "Les deux maîtres d'apprentissage ont le même e-mail.");
-  }
-  if (partie === "apprenti" && d.nir) {
+  if (d.nir) {
     const n = nettoyerNir(d.nir);
     e(!/^\d{5}(\d{2}|2[AB])\d{6}$/.test(n), "Numéro de sécurité sociale : 13 caractères attendus, sans la clé.");
     e(d.sexe && /^[12]/.test(n) && (n[0] === "1") !== (d.sexe === "M"), "Le numéro de sécurité sociale ne correspond pas au sexe indiqué.");
     e(d.naissance && /^[12]/.test(n) && n.slice(1, 3) !== d.naissance.slice(2, 4), "Le numéro de sécurité sociale ne correspond pas à l'année de naissance.");
+  }
+  return l;
+}
+
+/** Erreurs de saisie qu'on peut montrer tout de suite à la personne qui remplit. */
+export function erreurs(partie: Partie, d: Donnees): string[] {
+  const l = erreursBlocs(BLOCS[partie], d);
+  const e = (faux: unknown, t: string) => { if (faux) l.push(t); };
+  if (partie === "employeur") {
+    e(d.attestation_maitre === "non" || d.attestation_pieces === "non", "Les deux attestations de l'employeur sont nécessaires pour déposer le contrat.");
+    e(d.ma1_courriel && d.ma1_courriel === d.ma2_courriel, "Les deux maîtres d'apprentissage ont le même e-mail.");
   }
   return l;
 }

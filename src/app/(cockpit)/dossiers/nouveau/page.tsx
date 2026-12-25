@@ -1,23 +1,91 @@
+import Link from "next/link";
 import ChampsDossier from "@/components/ChampsDossier";
+import FormEtat from "@/components/FormEtat";
+import { moi, peutEcrire } from "@/lib/auth";
+import { TYPES_DOSSIER } from "@/lib/format";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { creerDossier } from "../actions";
+import { commencerDemande } from "../pdc/actions";
+
+/** Rubriques prévues pour le contrat pro ; à construire avec la procédure de l'équipe. */
+const CROQUIS_CONTRAT_PRO: [string, string][] = [
+  ["1. Employeur", "Société, SIRET, convention collective, effectif, dirigeant qui signe, OPCO"],
+  ["2. Salarié", "Identité, numéro de sécurité sociale, adresse, situation avant le contrat, dernier diplôme"],
+  ["3. Tuteur", "Nom, emploi occupé, expérience"],
+  ["4. Contrat", "CDI ou CDD, dates, horaires, rémunération selon l'âge et le diplôme"],
+  ["5. Formation", "Titre préparé, code RNCP, heures, calendrier, lieu"],
+  ["6. Documents", "Cerfa du contrat pro, convention de formation et programme, créés avec ces informations"],
+  ["7. Signature et dépôt", "Signature en ligne, dépôt à l'OPCO, puis tâches de suivi"],
+];
 
 export default async function NouveauDossier({ searchParams }: PageProps<"/dossiers/nouveau">) {
-  const { entreprise } = await searchParams;
+  const p = await searchParams, m = await moi(), complet = peutEcrire(m.role, "tout");
+  const entreprise = typeof p.entreprise === "string" ? p.entreprise : "", type = typeof p.type === "string" && complet ? p.type : "";
+  const vers = (t: string) => `/dossiers/nouveau?${new URLSearchParams({ type: t, ...(entreprise ? { entreprise } : {}) })}`;
+  const retour = <Link className="bouton" href={`/dossiers/nouveau${entreprise ? `?entreprise=${entreprise}` : ""}`}>Changer de type</Link>;
   const sb = await supabaseServeur();
-  const [{ data: entreprises }, { data: organismes }, { data: formations }, { data: sessions }] = await Promise.all([
-    sb.from("entreprises").select("id, nom").order("nom").limit(1000),
-    sb.from("organismes").select("id, nom").order("nom"),
-    sb.from("formations").select("intitule").order("intitule").limit(1000),
-    sb.from("sessions").select("id, intitule").order("date_debut", { ascending: false }).limit(1000),
-  ]);
+
+  if (type === "pdc") {
+    const [{ data: entreprises }, { data: formations }] = await Promise.all([
+      sb.from("entreprises").select("id, nom").order("nom").limit(1000),
+      sb.from("formations").select("intitule").order("intitule").limit(1000),
+    ]);
+    return (
+      <>
+        <div className="entete"><div><div className="surtitre">Nouveau dossier</div><h1>PDC (plan de développement de compétences)</h1><p>Donnez la société et la formation. Le Cockpit remplit ce qu&apos;il sait déjà, puis vous complétez et vous sortez la convention.</p></div>{retour}</div>
+        <section className="panneau">
+          <FormEtat action={commencerDemande} bouton="Commencer la demande" principal>
+            <label className="plein">Société déjà dans le Cockpit
+              <select name="entreprise_id" defaultValue={entreprise}><option value="">Nouvelle société</option>{(entreprises ?? []).map((e) => <option key={e.id} value={e.id}>{e.nom}</option>)}</select>
+            </label>
+            <label>Nouvelle société : son SIRET<input name="siret" inputMode="numeric" maxLength={18} /><small className="discret">Le nom, l&apos;adresse et le dirigeant viennent de l&apos;annuaire officiel.</small></label>
+            <label>Nouvelle société : son nom, si vous n&apos;avez pas le SIRET<input name="nom" maxLength={200} /></label>
+            <label className="plein">Formation demandée (une seule par demande)<input name="formation" list="formations" maxLength={200} /><small className="discret">Ses objectifs et son programme viennent de « Formations et programmes ».</small></label>
+            <datalist id="formations">{(formations ?? []).map((x) => <option key={x.intitule} value={x.intitule} />)}</datalist>
+          </FormEtat>
+        </section>
+      </>
+    );
+  }
+
+  if (type === "contrat_pro") return (
+    <>
+      <div className="entete"><div><div className="surtitre">Nouveau dossier</div><h1>Contrat pro (contrat de professionnalisation)</h1></div>{retour}</div>
+      <p className="message alerte"><b>Croquis.</b> Voici les rubriques prévues. Elles seront construites avec votre procédure. En attendant, créez un dossier simple pour le suivre.</p>
+      <section className="panneau"><h2>Ce que la demande contiendra</h2><table><tbody>{CROQUIS_CONTRAT_PRO.map(([t, d]) => <tr key={t}><td><b>{t}</b></td><td>{d}</td></tr>)}</tbody></table></section>
+      <p><Link className="bouton principal" href={vers("simple_pro")}>Créer un dossier simple</Link></p>
+    </>
+  );
+
+  if (type === "autre" || type === "simple_pro") {
+    const [{ data: entreprises }, { data: organismes }, { data: formations }, { data: sessions }] = await Promise.all([
+      sb.from("entreprises").select("id, nom").order("nom").limit(1000),
+      sb.from("organismes").select("id, nom").order("nom"),
+      sb.from("formations").select("intitule").order("intitule").limit(1000),
+      sb.from("sessions").select("id, intitule").order("date_debut", { ascending: false }).limit(1000),
+    ]);
+    return (
+      <>
+        <div className="entete"><div><div className="surtitre">Nouveau dossier</div><h1>{type === "autre" ? "Autre financement" : TYPES_DOSSIER.contrat_pro}</h1></div>{retour}</div>
+        <form action={creerDossier} className="panneau form">
+          <ChampsDossier d={{ entreprise_id: entreprise, type: type === "autre" ? "cpf" : "contrat_pro" }} entreprises={entreprises ?? []} organismes={organismes ?? []} formations={formations ?? []} sessions={sessions ?? []} />
+          <div className="plein"><button className="bouton principal">Créer le dossier</button></div>
+        </form>
+      </>
+    );
+  }
+
   return (
     <>
-      <div className="entete"><div><div className="surtitre">Formation</div><h1>Nouveau dossier</h1></div></div>
-      <form action={creerDossier} className="panneau form">
-        <ChampsDossier d={{ entreprise_id: typeof entreprise === "string" ? entreprise : "" }} entreprises={entreprises ?? []} organismes={organismes ?? []} formations={formations ?? []} sessions={sessions ?? []} />
-        <div className="plein"><button className="bouton principal">Créer le dossier</button></div>
-      </form>
+      <div className="entete"><div><div className="surtitre">Dossiers et financements</div><h1>Nouveau dossier</h1><p>Quel type de demande voulez-vous préparer ?</p></div></div>
+      {complet ? <>
+        <nav className="choixDossier" aria-label="Type de demande">
+          <Link className="panneau fiche t-pdc" href={vers("pdc")}><h2>PDC</h2><b>(plan de développement de compétences)</b><span className="discret">Former des salariés. Vous remplissez la demande et la convention sort toute faite.</span></Link>
+          <Link className="panneau fiche t-alternance" href="/alternance"><h2>Contrat d&apos;apprentissage</h2><b>(alternance au CFA)</b><span className="discret">Questionnaires, Cerfa, convention, signatures et échéancier.</span></Link>
+          <Link className="panneau fiche t-contrat_pro" href={vers("contrat_pro")}><h2>Contrat pro</h2><b>(contrat de professionnalisation)</b><span className="discret">Croquis : la demande complète sera construite avec votre procédure.</span></Link>
+        </nav>
+        <p className="discret">CPF, POEI, AGEFICE, FAF ou autofinancement : <Link href={vers("autre")}>créer un autre dossier</Link>.</p>
+      </> : <p className="message alerte">La création des dossiers est réservée à la direction et à la gestion.</p>}
     </>
   );
 }

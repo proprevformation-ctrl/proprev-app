@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { BLOCS, CFA_DEFAUT, CHAMPS_CFA, type Contrat, type Donnees, type Partie } from "@/data/alternance";
+import { BLOCS, CFA_DEFAUT, CHAMPS_CFA, type Bloc, type Contrat, type Donnees, type Partie } from "@/data/alternance";
 import { chercherSiret } from "../annuaire";
 import { envoyerMail } from "../mail";
 import { dateFr } from "../format";
@@ -43,11 +43,11 @@ const vider = (d: Donnees) => Object.fromEntries(Object.entries(d).filter(([, v]
 export function lirePartie(partie: Partie, f: FormData): Donnees {
   return lireChamps(BLOCS[partie], f);
 }
-export function lireChamps(blocs: { champs: { k: string }[] }[], f: FormData): Donnees {
+export function lireChamps(blocs: Bloc[], f: FormData): Donnees {
   const d: Donnees = {};
-  for (const { k } of blocs.flatMap((b) => b.champs)) {
+  for (const { k, type } of blocs.flatMap((b) => b.champs)) {
     const v = f.get(k);
-    if (typeof v === "string" && v.trim()) d[k] = v.trim().slice(0, 500);
+    if (typeof v === "string" && v.trim()) d[k] = v.trim().slice(0, type === "long" ? 8000 : 500);
   }
   return d;
 }
@@ -55,7 +55,7 @@ export function lireChamps(blocs: { champs: { k: string }[] }[], f: FormData): D
 export const nomApprenti = (a: Donnees) => [a.prenom, a.nom].filter(Boolean).join(" ") || "Apprenti à préciser";
 
 // ---------- Signatures ----------
-export const TITRES = { cerfa: "Contrat d'apprentissage", convention: "Convention de formation" } as const;
+export const TITRES = { cerfa: "Contrat d'apprentissage", convention: "Convention de formation", certificats: "Certificats de réalisation", attestations: "Attestations de formation" } as const;
 /** Demandes de signature encore valables pour un document (aucune annulée). */
 export function circuits<S extends { titre: string; statut: string; groupe: string | null }>(signatures: S[], doc: keyof typeof TITRES) {
   const g = new Map<string, S[]>();
