@@ -3,8 +3,8 @@ import { STATUTS_DOSSIER, TYPES_DOSSIER } from "@/lib/format";
 type Opt = { id: string; nom: string };
 type D = Partial<Record<string, string | number | null>>;
 
-export default function ChampsDossier({ d = {}, entreprises, organismes, formations, formation }: {
-  d?: D; entreprises: Opt[]; organismes: Opt[]; formations: { intitule: string }[]; formation?: { intitule: string; duree_heures: number | null } | null;
+export default function ChampsDossier({ d = {}, entreprises, organismes, sessions, formations, formation }: {
+  d?: D; entreprises: Opt[]; organismes: Opt[]; sessions: { id: string; intitule: string }[]; formations: { intitule: string }[]; formation?: { intitule: string; duree_heures: number | null } | null;
 }) {
   const v = (k: string) => (d[k] ?? "") as string;
   return (
@@ -23,6 +23,12 @@ export default function ChampsDossier({ d = {}, entreprises, organismes, formati
       </label>
       <label>Type de financement
         <select name="type" defaultValue={v("type") || "pdc"}>{Object.entries(TYPES_DOSSIER).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      </label>
+      <label>Promotion ou session (sert au classement)
+        <select name="session_id" defaultValue={v("session_id")}>
+          <option value="">À préciser</option>
+          {sessions.map((s) => <option key={s.id} value={s.id}>{s.intitule}</option>)}
+        </select>
       </label>
       <label>Formation (choisir ou écrire un nouvel intitulé)<input name="formation" list="formations" defaultValue={formation?.intitule} /></label>
       <datalist id="formations">{formations.map((x) => <option key={x.intitule} value={x.intitule} />)}</datalist>
