@@ -15,7 +15,7 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
   const sb = await supabaseServeur();
   const { data: d } = await sb.from("dossiers").select("*, entreprises(id, nom, effectif), formations(intitule, duree_heures)").eq("id", id).maybeSingle();
   if (!d) notFound();
-  const [{ data: liens }, { data: factures }, { data: taches }, { data: entreprises }, { data: organismes }, { data: equipe }, { data: signatures }, { data: formations }] = await Promise.all([
+  const [{ data: liens }, { data: factures }, { data: taches }, { data: entreprises }, { data: organismes }, { data: equipe }, { data: signatures }, { data: formations }, { data: sessions }] = await Promise.all([
     sb.from("dossier_apprenants").select("apprenants(id, nom, prenom, email, etat_dossier)").eq("dossier_id", id),
     argent ? sb.from("factures").select("*").eq("dossier_id", id).order("date_facture") : Promise.resolve({ data: [] as { id: string; numero: string; date_facture: string; montant_ht: number; canal: string; statut: string }[] }),
     sb.from("taches").select("id, titre, echeance, statut").eq("dossier_id", id).order("echeance"),
@@ -24,6 +24,7 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
     sb.from("profils").select("id, nom").eq("actif", true).order("nom"),
     sb.from("signatures").select("id, titre, signataire_nom, statut").eq("dossier_id", id),
     sb.from("formations").select("intitule").order("intitule").limit(1000),
+    sb.from("sessions").select("id, intitule").order("date_debut", { ascending: false }).limit(1000),
   ]);
   const alternance = argent && d.type === "alternance";
   const { data: contrat } = alternance ? await sb.from("contrats_alternance").select("id, apprenant_id").eq("dossier_id", id).maybeSingle() : { data: null };
@@ -113,7 +114,7 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
       <details className="panneau">
         <summary><b>Modifier le dossier</b></summary>
         <form action={modifierDossier.bind(null, id)} className="form" style={{ marginTop: 12 }}>
-          <ChampsDossier d={d} entreprises={entreprises ?? []} organismes={organismes ?? []} formations={formations ?? []} formation={d.formations} />
+          <ChampsDossier d={d} entreprises={entreprises ?? []} organismes={organismes ?? []} formations={formations ?? []} sessions={sessions ?? []} formation={d.formations} />
           <div className="plein"><button className="bouton principal">Enregistrer</button></div>
         </form>
       </details>
