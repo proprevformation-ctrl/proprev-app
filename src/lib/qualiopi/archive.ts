@@ -33,16 +33,6 @@ export async function lirePieces(admin: SupabaseClient, ids: string[]): Promise<
   return pieces;
 }
 
-/** Programme de la formation, remis avec la convocation (article L.6353-8 du code du travail). */
-async function programmeDe(admin: SupabaseClient, sessionId: string | null): Promise<PieceJointe[]> {
-  if (!sessionId) return [];
-  const { data } = await admin.from("sessions").select("formations(programme, programme_nom)").eq("id", sessionId).maybeSingle(), f = data?.formations as unknown as { programme: string | null; programme_nom: string | null } | null;
-  if (!f?.programme) return [];
-  const { data: pdf } = await admin.storage.from("documents").download(f.programme);
-  if (!pdf) throw new Error("Le programme de la formation est introuvable.");
-  return [{ nom: `Programme - ${nomFichier((f.programme_nom ?? "formation").replace(/\.pdf$/i, ""))}.pdf`, contenu: Buffer.from(await pdf.arrayBuffer()), type: "application/pdf" }];
-}
-
 /** Envoie la version définitive en pièce jointe. */
 export async function remettre(admin: SupabaseClient, d: { id: string; titre: string }, p: Personne, octets: Uint8Array, joints: PieceJointe[] = []) {
   await envoyerEtTracer(admin, d.id, p, {
@@ -57,14 +47,14 @@ export async function archiver(admin: SupabaseClient, id: string, octets: Uint8A
   const { error: e1 } = await admin.storage.from("documents").upload(chemin, octets, { contentType: "application/pdf" });
   if (e1) throw new Error(e1.message);
   const { data: d, error } = await admin.from("documents_qualiopi").update({ statut: "archive", fichier: chemin, empreinte: empreinte(octets), archive_le: new Date().toISOString(), erreur: null, updated_at: new Date().toISOString() })
-    .eq("id", id).is("archive_le", null).neq("statut", "annule").select("id, titre, modele, session_id, joints, participants_qualiopi(role, nom, email)").maybeSingle();
+    .eq("id", id).is("archive_le", null).neq("statut", "annule").select("id, titre, modele, joints, participants_qualiopi(role, nom, email)").maybeSingle();
   if (error || !d) { await admin.storage.from("documents").remove([chemin]); if (error) throw new Error(error.message); return; }
   await admin.from("journal").insert({ qui: null, objet: "document qualiopi", objet_id: id, action: "archivé", details: { empreinte: empreinte(octets) } });
   const roles: string[] = MODELES[d.modele]?.remise ?? [], echecs: string[] = [];
   const pour = d.participants_qualiopi.filter((p) => (roles.includes(p.role) || p.role.startsWith("destinataire")) && p.email && !o.dejaEnvoye?.includes(p.email));
   if (!pour.length) return;
   let joints: PieceJointe[] = [];
-  try { joints = [...await lirePieces(admin, d.joints), ...(d.modele === "convocation" ? await programmeDe(admin, d.session_id) : [])]; } catch (e) { echecs.push((e as Error).message); }
+  try { joints = await lirePieces(admin, d.joints); } catch (e) { echecs.push((e as Error).message); }
   for (const p of pour) {
     try { await remettre(admin, d, p, octets, joints); } catch (e) { echecs.push(`${p.nom ?? p.email} : mail non parti (${(e as Error).message})`); }
   }

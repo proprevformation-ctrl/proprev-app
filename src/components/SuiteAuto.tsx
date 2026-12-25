@@ -37,7 +37,7 @@ export default function SuiteAuto({ f, choix }: { f: Faits; choix: Choix }) {
   return (
     <section className="panneau" id="automatique">
       <h2>Automatique {suite && <span className={"pastille " + (suite.terminee_le ? "ok" : suite.actif ? "info" : "warn")}>{suite.terminee_le ? "terminé" : suite.actif ? "en marche" : "en pause"}</span>}</h2>
-      {!suite ? <p style={{ marginBottom: 12 }}>Un seul clic, et le Cockpit enchaîne : {particulier ? "contrat" : "convention"} à signer, convocation avec le programme, émargement, évaluations, attestations, envois et facture. Rien ne part avant ce clic.</p>
+      {!suite ? <p style={{ marginBottom: 12 }}>Un seul clic, et le Cockpit enchaîne : {particulier ? "contrat" : "convention"} à signer avec le programme, convocation une semaine avant, émargement, évaluations, attestations, envois et facture. Rien ne part avant ce clic.</p>
         : suite.actif && !suite.terminee_le ? <p style={{ marginBottom: 12 }}>{aFaire.length ? <b>{aFaire.length === 1 ? "Une chose vous attend." : `${aFaire.length} choses vous attendent.`}</b> : "Rien à faire pour vous en ce moment."} {aFaire.length ? "Le reste avance" : "Le dossier avance"} tout seul.</p> : null}
       {suite?.motif && !suite.actif && <p className="message alerte">{suite.motif}</p>}
       {suite?.erreur && suite.actif && <p className="message erreur">Une étape a échoué, elle sera réessayée : {suite.erreur}</p>}
@@ -52,7 +52,7 @@ export default function SuiteAuto({ f, choix }: { f: Faits; choix: Choix }) {
             <label>Son e-mail<input name="formateur_email" type="email" maxLength={200} placeholder="Facultatif" /></label>
           </>}
           <ChoixFacture f={f} />
-          <fieldset className="form bloc plein"><legend>Joint à la convocation, avec le programme</legend>
+          <fieldset className="form bloc plein"><legend>Joint à la convocation</legend>
             {choix.pieces.length ? choix.pieces.map((y) => <label key={y.id} className="coche plein"><input type="checkbox" name="joints" value={y.id} defaultChecked={/r[eè]glement int/i.test(y.titre)} /> {y.titre}</label>)
               : <p className="discret plein">Le règlement intérieur doit être remis avant la formation. Rangez-le une fois dans <Link href="/qualiopi/archives">Documents Qualiopi, Archives</Link> : il sera proposé ici.</p>}
           </fieldset>
