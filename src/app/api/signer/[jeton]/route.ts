@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { envoyerMail } from "@/lib/mail";
 import { apposerSignature, empreinte } from "@/lib/signature";
+import { finirCircuit, inviterSuivant } from "@/lib/circuit";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/signer/[jeton]">) {
   const { jeton } = await ctx.params;
@@ -23,9 +24,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/signer/[jet
   const signeLe = new Date();
   const signe = await apposerSignature(original, Buffer.from(m[1], "base64"), {
     titre: s.titre, signataire: s.signataire_nom, email: s.signataire_email, signeLe, ip, agent,
-    empreinteOriginale: s.empreinte_originale, reference: s.id,
+    empreinteOriginale: s.empreinte_originale, reference: s.id, zone: s.zone,
   });
-  const chemin = s.fichier_original.replace(/original\.pdf$/, "signe.pdf");
+  const chemin = s.groupe ? s.fichier_original.replace(/[^/]+$/, `signe-${s.ordre}.pdf`) : s.fichier_original.replace(/original\.pdf$/, "signe.pdf");
   const { error: e2 } = await admin.storage.from("documents").upload(chemin, signe, { contentType: "application/pdf", upsert: true });
   if (e2) return Response.json({ erreur: "Enregistrement impossible." }, { status: 500 });
 
@@ -35,6 +36,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/signer/[jet
   }).eq("id", s.id).eq("statut", "en_attente").select("id");
   if (!maj?.length) return Response.json({ erreur: "Déjà signé." }, { status: 409 });
   await admin.from("journal").insert({ qui: null, objet: "signature", objet_id: s.id, action: "signée", details: { ip } });
+  // document à plusieurs signataires : au suivant, ou copie finale à tous
+  if (s.groupe) {
+    if (!(await inviterSuivant(admin, s.groupe, s.ordre, chemin, empreinte(signe)))) await finirCircuit(admin, s.groupe, signe);
+    return Response.json({ ok: true });
+  }
   if (s.dossier_id) await admin.from("taches").insert({ titre: `Document signé : ${s.titre} (${s.signataire_nom})`, dossier_id: s.dossier_id, responsable: s.created_by, statut: "a_faire" });
 
   try {

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Pad from "@/components/Pad";
 
-export default function PadSignature({ jeton }: { jeton: string }) {
+export default function PadSignature({ jeton, plusieurs }: { jeton: string; plusieurs: boolean }) {
   const [trace, setTrace] = useState<string | null>(null);
   const [accord, setAccord] = useState(false);
   const [etat, setEtat] = useState<"" | "envoi" | "ok" | "erreur">("");
@@ -16,7 +16,7 @@ export default function PadSignature({ jeton }: { jeton: string }) {
       body: JSON.stringify({ signature: trace, accord }),
     });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { setEtat("ok"); setMsg("Merci, le document est signé. Une copie signée vous est envoyée par e-mail."); }
+    if (r.ok) { setEtat("ok"); setMsg(plusieurs ? "Merci, votre signature est enregistrée. Vous recevrez la copie finale quand toutes les parties auront signé." : "Merci, le document est signé. Une copie signée vous est envoyée par e-mail."); }
     else { setEtat("erreur"); setMsg(j.erreur ?? "La signature n'a pas pu être enregistrée. Réessayez."); }
   }
 

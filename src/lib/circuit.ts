@@ -1,0 +1,57 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { envoyerMail } from "./mail";
+import { empreinte, lienSignature } from "./signature";
+import { supabaseAdmin } from "./supabase/admin";
+import type { Zone } from "./pdfTexte";
+
+export type Signataire = { nom: string; email: string; zone: Zone };
+type Ligne = { id: string; jeton: string; titre: string; signataire_nom: string; signataire_email: string };
+
+const inviter = (s: Ligne) => envoyerMail({
+  a: s.signataire_email,
+  sujet: `Document à signer : ${s.titre}`,
+  texte: `Bonjour ${s.signataire_nom},\n\nProprev Formation vous invite à signer le document « ${s.titre} ».\n\nOuvrez ce lien personnel pour le lire et le signer (valable 30 jours) :\n${lienSignature(s.jeton)}\n\nCe lien vous est propre : ne le transférez pas.\n\nBien cordialement,\nL'équipe Proprev Formation`,
+});
+
+/** Fait signer un PDF par plusieurs personnes, l'une après l'autre. Renvoie le problème d'envoi du premier mail, s'il y en a un. */
+export async function lancerCircuit(o: { titre: string; octets: Uint8Array; signataires: Signataire[]; dossierId: string; par: string }) {
+  const admin = supabaseAdmin(), groupe = crypto.randomUUID(), chemin = `alternance/signatures/${groupe}/original.pdf`;
+  const { error: e1 } = await admin.storage.from("documents").upload(chemin, o.octets, { contentType: "application/pdf" });
+  if (e1) throw new Error(e1.message);
+  const { data, error } = await admin.from("signatures").insert(o.signataires.map((s, i) => ({
+    titre: o.titre, fichier_original: chemin, empreinte_originale: empreinte(o.octets), signataire_nom: s.nom, signataire_email: s.email, zone: s.zone,
+    groupe, ordre: i + 1, statut: i ? "a_venir" : "en_attente", confidentiel: true, dossier_id: o.dossierId, created_by: o.par,
+  }))).select("id, jeton, titre, signataire_nom, signataire_email, ordre");
+  if (error) throw new Error(error.message);
+  try { await inviter(data.find((s) => s.ordre === 1)!); return null; } catch (e) { return (e as Error).message; }
+}
+
+/** Après une signature : ouvre le document signé au suivant. Renvoie false s'il n'y a plus personne. */
+export async function inviterSuivant(admin: SupabaseClient, groupe: string, ordre: number, chemin: string, hash: string) {
+  const { data: s } = await admin.from("signatures").update({
+    statut: "en_attente", fichier_original: chemin, empreinte_originale: hash, expire_le: new Date(Date.now() + 30 * 864e5).toISOString(),
+  }).eq("groupe", groupe).eq("ordre", ordre + 1).eq("statut", "a_venir").select("id, jeton, titre, signataire_nom, signataire_email, dossier_id, created_by").maybeSingle();
+  if (!s) return false;
+  try { await inviter(s); } catch (e) {
+    // le mail n'est pas parti : quelqu'un de l'équipe doit envoyer le lien
+    console.error("Invitation à signer :", (e as Error).message);
+    await admin.from("taches").insert({ titre: `Envoyer le lien de signature à ${s.signataire_nom} : ${s.titre}`, dossier_id: s.dossier_id, responsable: s.created_by });
+  }
+  return true;
+}
+
+/** Tout le monde a signé : copie finale à chaque signataire et tâche pour l'équipe. */
+export async function finirCircuit(admin: SupabaseClient, groupe: string, signe: Uint8Array) {
+  const { data } = await admin.from("signatures").select("titre, statut, signataire_nom, signataire_email, dossier_id, created_by").eq("groupe", groupe).order("ordre");
+  if (!data?.length || data.some((s) => s.statut !== "signe")) return; // circuit annulé entre-temps
+  const { titre, dossier_id, created_by } = data[0];
+  await admin.from("taches").insert({ titre: `Signé par toutes les parties : ${titre}`, dossier_id, responsable: created_by });
+  const piece = { nom: `${titre.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 80) || "document"} - signé.pdf`, contenu: Buffer.from(signe), type: "application/pdf" };
+  const envois = await Promise.allSettled(data.map((s) => envoyerMail({
+    a: s.signataire_email, sujet: `Document signé : ${titre}`,
+    texte: `Bonjour ${s.signataire_nom},\n\n« ${titre} » est signé par toutes les parties. Vous trouverez votre copie en pièce jointe.\n\nBien cordialement,\nL'équipe Proprev Formation`,
+    pieces: [piece],
+  })));
+  envois.forEach((e, i) => { if (e.status === "rejected") console.error(`Copie signée non envoyée (signataire ${i + 1}) :`, String(e.reason)); });
+}

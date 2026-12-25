@@ -40,3 +40,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Interdit : noter, classer ou écarter un candidat ou un apprenant (usage à haut risque du règlement européen sur l'IA, annexe III).
 - Ne jamais transmettre à Claude un nom d'apprenant, un e-mail, un téléphone ou les notes d'un dossier.
 - `cle` doit rester stable tant que la situation n'a pas changé, sinon une proposition refusée revient chaque jour.
+
+## Alternance
+
+- Questions du formulaire dans `src/data/alternance.ts`, règles et montants dans `src/lib/alternance/calculs.ts` et `controles.ts` (fonctions pures), documents PDF dans `cerfa.ts` et `documents.ts`.
+- À revoir à chaque changement officiel, après lecture de la source : table du SMIC (`calculs.ts`), rythme de paiement des OPCO, participation de l'employeur, modèle du Cerfa (`modeles/`, positions dans `ZONES_CERFA`).
+- Les fiches contiennent des données sensibles (numéro de sécurité sociale, handicap) : direction et gestion seulement, jamais dans un journal, un mail, une tâche ou une demande à Claude.
+- Un document en cours de signature ou signé ne se modifie pas : il faut annuler le circuit et recommencer.
+- Le dépôt à l'OPCO est fait à la main sur son portail. L'envoi direct (API Convergence) demande, pour chaque OPCO, la clé du CFA et des identifiants d'éditeur.
