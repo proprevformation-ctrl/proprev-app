@@ -48,3 +48,10 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Les fiches contiennent des données sensibles (numéro de sécurité sociale, handicap) : direction et gestion seulement, jamais dans un journal, un mail, une tâche ou une demande à Claude.
 - Un document en cours de signature ou signé ne se modifie pas : il faut annuler le circuit et recommencer.
 - Le dépôt à l'OPCO est fait à la main sur son portail. L'envoi direct (API Convergence) demande, pour chaque OPCO, la clé du CFA et des identifiants d'éditeur.
+
+## Demandes PDC
+
+- Champs et marche à suivre de chaque OPCO dans `src/data/pdc.ts`, contrôles et prix dans `src/lib/pdc/regles.ts` (fonctions pures), convention dans `src/lib/pdc/convention.ts`.
+- À revoir chaque année : dates limites, plafonds, règles de subrogation (`PORTAILS`), et la mention de TVA avec le comptable.
+- `salaries_pdc` contient des données sensibles (numéro de sécurité sociale, handicap) : mêmes règles que l'alternance. La convention ne reprend que le nom et le poste.
+- Une demande déposée, ou dont la convention est en signature, ne se modifie plus.
