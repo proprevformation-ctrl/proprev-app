@@ -59,3 +59,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - À revoir chaque année : dates limites, plafonds, règles de subrogation (`PORTAILS`).
 - `salaries_pdc` contient des données sensibles (numéro de sécurité sociale, handicap) : mêmes règles que l'alternance. Les documents ne reprennent que le nom et la civilité.
 - Une demande déposée, ou dont la convention est en signature, ne se modifie plus.
+
+## Documents Qualiopi
+
+- Modèles, indicateurs et réglages dans `src/data/qualiopi.ts` : ni nom, ni téléphone, ni adresse dans les textes, ils viennent des réglages ou des fiches. Lecture et contrôle des réponses dans `src/lib/qualiopi/contenu.ts` (fonctions pures), étapes d'un document dans `suivi.ts`, archivage et preuves d'envoi dans `archive.ts`.
+- Les intitulés des 33 indicateurs sont des résumés maison, pas le texte officiel. À revoir à chaque changement du référentiel, après lecture de la source.
+- Ne pas renommer la clé (`k`, `grille`, `lignes`) d'un champ en service : les réponses déjà reçues y sont attachées.
+- Un document archivé est figé par la base. Pour le corriger : le retirer avec un motif et en refaire un, ou une « mention complémentaire ».
+- Tout mail d'un document passe par `envoyerEtTracer` : c'est la preuve d'envoi.

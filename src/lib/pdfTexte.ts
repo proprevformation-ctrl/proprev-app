@@ -40,23 +40,27 @@ export async function nouveauDocument(titre: string, pied: string) {
   };
   return {
     texte,
-    titre: (t: string) => { place(46); y -= 8; texte(t, { gras: true, taille: 11 }); },
+    /** `suite` : hauteur de ce qui doit rester sous le titre, sur la même page. */
+    titre: (t: string, suite = 22) => { place(24 + suite); y -= 8; texte(t, { gras: true, taille: 11 }); },
     espace: (h: number) => { y -= h; },
     nouvellePage: () => { page = doc.addPage([L, H]); y = H - M; },
-    /** Les nombres (colonnes après la première) sont alignés à droite. */
-    tableau: (entetes: string[], lignes: string[][], largeurs: number[], totalEnGras = false) => {
+    /** Les nombres (colonnes après la première) sont alignés à droite, sauf avec `gauche`. Sans en-têtes, la première colonne est en gras. */
+    tableau: (entetes: string[], lignes: string[][], largeurs: number[], totalEnGras = false, gauche = false) => {
       const taille = 8.5, ligne = (cellules: string[], gras: boolean) => {
-        const police = gras ? g : n, cs = cellules.map((c, i) => couper(c, police, taille, largeurs[i] - 8)), h = Math.max(...cs.map((c) => c.length)) * 11 + 7;
+        const police = (i: number) => (gras || (!entetes.length && !i) ? g : n), cs = cellules.map((c, i) => couper(c, police(i), taille, largeurs[i] - 8));
+        // une cellule plus haute qu'une page continue sur la suivante
+        const max = 60, reste = cs.map((c) => c.splice(max)), h = Math.max(...cs.map((c) => c.length)) * 11 + 7;
         place(h);
         let x = M;
         cs.forEach((c, i) => {
           page.drawRectangle({ x, y: y - h, width: largeurs[i], height: h, borderColor: TRAIT, borderWidth: 0.6 });
-          c.forEach((l, k) => page.drawText(l, { x: i ? x + largeurs[i] - 4 - police.widthOfTextAtSize(l, taille) : x + 4, y: y - 12 - k * 11, size: taille, font: police }));
+          c.forEach((l, k) => page.drawText(l, { x: i && !gauche ? x + largeurs[i] - 4 - police(i).widthOfTextAtSize(l, taille) : x + 4, y: y - 12 - k * 11, size: taille, font: police(i) }));
           x += largeurs[i];
         });
         y -= h;
+        if (reste.some((c) => c.length)) ligne(reste.map((c) => c.join("\n")), gras);
       };
-      ligne(entetes, true);
+      if (entetes.length) { place(64); ligne(entetes, true); } // pas d'en-tête seul en bas de page
       lignes.forEach((l, i) => ligne(l, totalEnGras && i === lignes.length - 1));
       y -= 10;
     },
@@ -67,7 +71,8 @@ export async function nouveauDocument(titre: string, pied: string) {
       return cadres.map((c, i) => {
         const x = M + i * (l + 16);
         page.drawRectangle({ x, y, width: l, height: h, borderColor: TRAIT, borderWidth: 0.8 });
-        page.drawText(latin(c.titre), { x: x + 8, y: y + h - 16, size: 9, font: g });
+        const t = latin(c.titre);
+        page.drawText(t, { x: x + 8, y: y + h - 16, size: Math.min(9, (9 * (l - 16)) / g.widthOfTextAtSize(t, 9)), font: g });
         couper(c.detail, n, 8, l - 16).slice(0, 2).forEach((t, k) => page.drawText(t, { x: x + 8, y: y + h - 28 - k * 10, size: 8, font: n }));
         return { page: doc.getPageCount() - 1, x: x + 8, y: y + 6, l: l - 16, h: 68 };
       });
