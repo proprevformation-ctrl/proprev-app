@@ -60,8 +60,10 @@ export function erreurs(partie: Partie, d: Donnees): string[] {
   return l;
 }
 
-/** Tout ce qu'un OPCO vérifie et qu'on peut contrôler avant le dépôt. */
-export function controlerContrat(x: Contrat, cfa: Donnees, manquesCfa: string[], jour: string, depose: boolean): Verdict[] {
+const cle = (e: Donnees) => `${e.ma1_nom} ${e.ma1_prenom} ${e.ma1_naissance}`.toLowerCase().trim();
+
+/** Tout ce qu'un OPCO vérifie et qu'on peut contrôler avant le dépôt. `autres` : les autres contrats de la même entreprise. */
+export function controlerContrat(x: Contrat, cfa: Donnees, manquesCfa: string[], jour: string, depose: boolean, autres: Contrat[] = []): Verdict[] {
   const v: Verdict[] = [];
   const non = (faux: unknown, titre: string, detail: string, niveau: Verdict["niveau"] = "bloquant") => { if (faux) v.push({ niveau, titre, detail }); };
   const { employeur: e, apprenti: a, contrat: c, formation: f } = x;
@@ -105,6 +107,10 @@ export function controlerContrat(x: Contrat, cfa: Donnees, manquesCfa: string[],
     }
   }
   if (e.ma1_naissance && c.debut) non(age(e.ma1_naissance, c.debut) < 18, "Maître d'apprentissage", "Il doit être majeur.");
+  // code du travail, R6223-6 (deux apprentis, plus un en prolongation après échec) et R6223-22 (compétence)
+  const suivis = e.ma1_nom && e.ma1_naissance ? autres.filter((o) => cle(o.employeur) === cle(e) && o.contrat.debut <= c.fin && o.contrat.fin >= c.debut).length : 0;
+  non(suivis >= 2, "Trop d'apprentis pour ce maître d'apprentissage", `Il en suivrait ${suivis + 1} en même temps. La limite est de 2, plus un apprenti en prolongation après un échec à l'examen.`, "attention");
+  non(e.ma1_niveau && f.diplome && Number(e.ma1_niveau) < Number(f.diplome[0]), "Maître d'apprentissage : expérience à prouver", "Son diplôme est d'un niveau inférieur à la formation. Il lui faut 2 ans d'expérience en rapport avec le métier : gardez une preuve.", "attention");
   const cp = e.cp ?? "";
   non(cp && !/^\d{5}$/.test(cp), "Employeur", "Code postal à corriger.");
   non(e.siret && cfa.siret && chiffres(e.siret) === chiffres(cfa.siret), "L'employeur est aussi le CFA", "Vérifiez que l'embauche est réelle et cochez CFA d'entreprise si c'est le cas.", "attention");

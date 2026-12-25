@@ -47,6 +47,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - À revoir à chaque changement officiel, après lecture de la source : table du SMIC (`calculs.ts`), rythme de paiement des OPCO, participation de l'employeur, modèle du Cerfa (`modeles/`, positions dans `ZONES_CERFA`).
 - Les fiches contiennent des données sensibles (numéro de sécurité sociale, handicap) : direction et gestion seulement, jamais dans un journal, un mail, une tâche ou une demande à Claude.
 - Un document en cours de signature ou signé ne se modifie pas : il faut annuler le circuit et recommencer.
+- Une demande = une société, une formation, un ou plusieurs alternants, chacun avec son dossier et son contrat. Employeur et formation se recopient entre contrats encore modifiables ; jamais les attestations de l'employeur (`sansAttestation`).
+- L'ordre des huit rubriques à recopier est dans `src/lib/alternance/demande.ts` (écran et PDF).
 - Le dépôt à l'OPCO est fait à la main sur son portail. L'envoi direct (API Convergence) demande, pour chaque OPCO, la clé du CFA et des identifiants d'éditeur.
 
 ## Demandes PDC

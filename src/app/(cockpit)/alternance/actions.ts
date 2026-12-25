@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { CHAMPS_CFA, PARTIES, type Donnees, type Partie } from "@/data/alternance";
 import type { Etat } from "@/components/FormEtat";
+import { opco } from "@/data/opco";
 import { moi } from "@/lib/auth";
 import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
 import { champ, dateFr } from "@/lib/format";
@@ -14,7 +15,7 @@ import { financement, nombre, soldeRupture } from "@/lib/alternance/calculs";
 import { cerfaApprentissage, ZONES_CERFA } from "@/lib/alternance/cerfa";
 import { controlerContrat, erreurs, siretValide } from "@/lib/alternance/controles";
 import { convention, facture } from "@/lib/alternance/documents";
-import { circuits, COLONNES, lireCfa, lireChamps, lirePartie, mailQuestionnaire, nomApprenti, preremplirEmployeur, signe, TITRES, type Ligne } from "@/lib/alternance/dossier";
+import { circuits, COLONNES, lieuHabituel, lireCfa, lireChamps, lirePartie, mailQuestionnaire, nomApprenti, modifiable, preremplirEmployeur, sansAttestation, signe, TITRES, vider, type Ligne, type Organisme } from "@/lib/alternance/dossier";
 
 type Sb = Awaited<ReturnType<typeof supabaseServeur>>;
 const rafraichir = (id: string) => { revalidatePath(`/alternance/${id}`); revalidatePath("/alternance"); };
@@ -50,36 +51,45 @@ async function formationConnue(sb: Sb, formationId: string | null): Promise<Donn
   return Object.fromEntries(Object.entries({ intitule: f?.intitule, heures: f?.duree_heures ? String(f.duree_heures) : "", rncp: f?.code_certification?.replace(/\D/g, ""), distance: "0", contenu: "Voir le programme joint" }).filter(([, v]) => v)) as Donnees;
 }
 
-async function creerFiche(sb: Sb, par: string, dossierId: string, a: { id: string; nom: string; prenom: string | null; email: string | null; telephone: string | null }) {
-  const { data: d, error } = await sb.from("dossiers").select("formation_id, date_debut, date_fin, entreprises(nom, siret, effectif, idcc, adresse, dirigeant)").eq("id", dossierId).single();
+async function creerFiche(sb: Sb, par: string, dossierId: string, a: { id: string; nom: string; prenom: string | null; email: string | null; telephone: string | null; venu_par?: string | null }) {
+  const { data: d, error } = await sb.from("dossiers").select("formation_id, entreprise_id, date_debut, date_fin, organismes(id, nom, siret, nda, uai, adresse, cfa), entreprises(nom, siret, effectif, idcc, adresse, dirigeant)").eq("id", dossierId).single();
   if (error) throw new Error(error.message);
   const e = d.entreprises as unknown as Parameters<typeof preremplirEmployeur>[0] | null;
+  // même société : on reprend ce qui a déjà été vérifié pour son dernier contrat
+  const { data: connu } = d.entreprise_id ? await sb.from("contrats_alternance").select("employeur, dossiers!inner(entreprise_id)").eq("dossiers.entreprise_id", d.entreprise_id).order("updated_at", { ascending: false }).limit(1).maybeSingle() : { data: null };
   const plein = (o: Record<string, string | null | undefined>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
   const { data, error: e2 } = await sb.from("contrats_alternance").insert({
     dossier_id: dossierId, apprenant_id: a.id, created_by: par,
-    employeur: e ? await preremplirEmployeur(e) : {},
+    employeur: { ...(e ? await preremplirEmployeur(e) : {}), ...sansAttestation((connu?.employeur ?? {}) as Donnees) },
     apprenti: plein({ nom: a.nom, prenom: a.prenom, courriel: a.email, telephone: a.telephone, regime: "2" }),
-    contrat: plein({ mode: "1", type: "11", base: "SMIC", annee_remuneration: "1", debut: d.date_debut, debut_pratique: d.date_debut, fin: d.date_fin }),
-    formation: { ...(await formationConnue(sb, d.formation_id)), ...plein({ debut: d.date_debut, fin: d.date_fin }) },
+    contrat: plein({ mode: "1", type: "11", base: "SMIC", annee_remuneration: "1", venu_par: a.venu_par, debut: d.date_debut, debut_pratique: d.date_debut, fin: d.date_fin }),
+    formation: { ...lieuHabituel(lireCfa(d.organismes as unknown as Organisme | null).cfa), ...(await formationConnue(sb, d.formation_id)), ...plein({ debut: d.date_debut, fin: d.date_fin }) },
   }).select("id").single();
   if (e2) throw new Error(e2.message);
   await journaliser(sb, par, "contrat d'apprentissage", data.id, "création");
   return data.id as string;
 }
 
-export async function creerContrat(_: Etat, f: FormData): Promise<Etat> {
+const ALTERNANTS_MAX = 10;
+/** Une demande : une société, une formation, un ou plusieurs alternants. Chacun a son dossier et son contrat. */
+export async function creerContrats(_: Etat, f: FormData): Promise<Etat> {
   return essayer(async () => {
     const { m, sb } = await gestion();
-    const [entreprise, nom, prenom, intitule, debut, fin] = ["entreprise", "nom", "prenom", "formation", "debut", "fin"].map((k) => champ(f, k));
-    if (!entreprise || !nom || !prenom || !intitule || !debut || !fin) return { erreur: "Remplissez tous les champs marqués d'une étoile." };
+    const [entreprise, intitule, debut, fin] = ["entreprise", "formation", "debut", "fin"].map((k) => champ(f, k));
+    const colonne = (k: string) => f.getAll(k).map((v) => String(v).trim());
+    const [prenoms, noms, emails, venus] = ["prenom", "nom", "email", "venu_par"].map(colonne);
+    const alternants = noms.map((nom, i) => ({ nom, prenom: prenoms[i] ?? "", email: emails[i] || null, venu_par: venus[i] || null })).filter((a) => a.nom || a.prenom);
+    if (!entreprise || !intitule || !debut || !fin || !alternants.length || alternants.some((a) => !a.nom || !a.prenom)) return { erreur: "Remplissez tous les champs marqués d'une étoile." };
+    if (alternants.length > ALTERNANTS_MAX) return { erreur: `${ALTERNANTS_MAX} alternants au plus par demande.` };
+    if (new Set(alternants.map((a) => `${a.prenom} ${a.nom}`.toLowerCase())).size < alternants.length) return { erreur: "Le même alternant est écrit deux fois." };
     if (fin <= debut) return { erreur: "La fin du contrat doit être après son début." };
-    const siret = champ(f, "siret")?.replace(/\D/g, "") ?? null;
+    const siret = champ(f, "siret")?.replace(/\D/g, "") || null;
     if (siret && !siretValide(siret)) return { erreur: "Ce SIRET n'est pas valable, vérifiez les 14 chiffres." };
 
-    const chercher = siret ? sb.from("entreprises").select("id, siret").eq("siret", siret) : sb.from("entreprises").select("id, siret").eq("nom", entreprise);
-    let ent = (await chercher.limit(1)).data?.[0] ?? (siret ? (await sb.from("entreprises").select("id, siret").eq("nom", entreprise).is("siret", null).limit(1)).data?.[0] : undefined);
+    const chercher = siret ? sb.from("entreprises").select("id, siret, opco").eq("siret", siret) : sb.from("entreprises").select("id, siret, opco").eq("nom", entreprise);
+    let ent = (await chercher.limit(1)).data?.[0] ?? (siret ? (await sb.from("entreprises").select("id, siret, opco").eq("nom", entreprise).is("siret", null).limit(1)).data?.[0] : undefined);
     if (!ent) {
-      const { data, error } = await sb.from("entreprises").insert({ nom: entreprise, siret, opco: champ(f, "opco"), created_by: m.id }).select("id, siret").single();
+      const { data, error } = await sb.from("entreprises").insert({ nom: entreprise, siret, opco: champ(f, "opco"), created_by: m.id }).select("id, siret, opco").single();
       if (error) throw new Error(error.message);
       ent = data;
     } else if (siret && !ent.siret) await sb.from("entreprises").update({ siret }).eq("id", ent.id);
@@ -89,19 +99,30 @@ export async function creerContrat(_: Etat, f: FormData): Promise<Etat> {
       if (error) throw new Error(error.message);
       form = data;
     }
-    const email = champ(f, "email");
-    // même personne déjà connue (même e-mail, même nom et même prénom) : on reprend sa fiche
-    const { data: connu } = email ? await sb.from("apprenants").select("id, nom, prenom, email, telephone").eq("email", email).ilike("nom", motif(nom)).ilike("prenom", motif(prenom)).limit(1).maybeSingle() : { data: null };
-    let app = connu;
-    if (!app) {
-      const { data, error } = await sb.from("apprenants").insert({ nom, prenom, email, entreprise_id: ent.id }).select("id, nom, prenom, email, telephone").single();
-      if (error) throw new Error(error.message);
-      app = data;
+    const financeur = champ(f, "opco") ?? opco(ent.opco)?.nom ?? null, crees: string[] = [];
+    for (const { venu_par, ...a } of alternants) {
+      try {
+        // même personne déjà connue (même e-mail, même nom et même prénom) : on reprend sa fiche
+        const { data: connu } = a.email ? await sb.from("apprenants").select("id, nom, prenom, email, telephone").eq("email", a.email).ilike("nom", motif(a.nom)).ilike("prenom", motif(a.prenom)).limit(1).maybeSingle() : { data: null };
+        let app = connu;
+        if (!app) {
+          const { data, error } = await sb.from("apprenants").insert({ ...a, entreprise_id: ent.id }).select("id, nom, prenom, email, telephone").single();
+          if (error) throw new Error(error.message);
+          app = data;
+        }
+        const { data: d, error } = await sb.from("dossiers").insert({ type: "alternance", entreprise_id: ent.id, formation_id: form!.id, organisme_id: champ(f, "organisme_id"), financeur, date_debut: debut, date_fin: fin, responsable: m.id }).select("id").single();
+        if (error) throw new Error(error.message);
+        const { error: e2 } = await sb.from("dossier_apprenants").insert({ dossier_id: d.id, apprenant_id: app!.id });
+        if (e2) throw new Error(e2.message);
+        crees.push(await creerFiche(sb, m.id, d.id, { ...app!, venu_par }));
+      } catch (e) {
+        if (!crees.length) throw e;
+        revalidatePath("/alternance");
+        return { erreur: `${crees.length} contrat(s) créé(s), puis un problème est survenu pour ${a.prenom} ${a.nom} (${(e as Error).message}). Ouvrez Alternance pour voir les contrats créés et ne recommencez que pour les suivants.` };
+      }
     }
-    const { data: d, error } = await sb.from("dossiers").insert({ type: "alternance", entreprise_id: ent.id, formation_id: form!.id, organisme_id: champ(f, "organisme_id"), financeur: champ(f, "opco"), date_debut: debut, date_fin: fin, responsable: m.id }).select("id").single();
-    if (error) throw new Error(error.message);
-    await sb.from("dossier_apprenants").insert({ dossier_id: d.id, apprenant_id: app!.id });
-    redirect(`/alternance/${await creerFiche(sb, m.id, d.id, app!)}`);
+    revalidatePath("/alternance");
+    redirect(crees.length > 1 ? `/alternance/societe/${ent.id}` : `/alternance/${crees[0]}`);
   });
 }
 
@@ -129,6 +150,23 @@ export async function ouvrirContrat(dossierId: string, apprenantId: string) {
   redirect(`/alternance/${await creerFiche(sb, m.id, cible, a)}`);
 }
 
+/** Même société (et même formation pour la partie formation) : la saisie sert à tous ses contrats encore modifiables. */
+async function recopier(sb: Sb, par: string, c: Ligne, partie: "employeur" | "formation", d: Donnees) {
+  if (!c.dossiers.entreprise_id) return 0;
+  const { data, error } = await sb.from("contrats_alternance").select(COLONNES).eq("dossiers.entreprise_id", c.dossiers.entreprise_id).neq("id", c.id);
+  if (error) throw new Error(error.message);
+  const autres = (data as unknown as Ligne[]).filter((o) => modifiable(o) && (partie === "employeur" || o.dossiers.formation_id === c.dossiers.formation_id));
+  for (const o of autres) {
+    // les attestations de l'employeur valent pour un seul contrat : celles de l'autre contrat restent telles quelles
+    const v = partie === "employeur" ? { ...sansAttestation(d), ...vider({ attestation_maitre: o.employeur.attestation_maitre, attestation_pieces: o.employeur.attestation_pieces }) } : d;
+    const { error: e } = await sb.from("contrats_alternance").update({ [partie]: v, updated_at: new Date().toISOString() }).eq("id", o.id);
+    if (e) throw new Error(e.message);
+    await journaliser(sb, par, "contrat d'apprentissage", o.id, `modification : ${PARTIES[partie]} (recopiée d'un autre alternant)`);
+    revalidatePath(`/alternance/${o.id}`);
+  }
+  return autres.length;
+}
+
 export async function enregistrerPartie(id: string, partie: Partie, _: Etat, f: FormData): Promise<Etat> {
   return essayer(async () => {
     const { m, sb } = await gestion();
@@ -140,9 +178,10 @@ export async function enregistrerPartie(id: string, partie: Partie, _: Etat, f: 
     if (error) throw new Error(error.message);
     if (partie === "contrat") await sb.from("dossiers").update({ date_debut: DATE.test(d.debut ?? "") ? d.debut : null, date_fin: DATE.test(d.fin ?? "") ? d.fin : null }).eq("id", c.dossier_id);
     await journaliser(sb, m.id, "contrat d'apprentissage", id, `modification : ${PARTIES[partie]}`);
+    const n = f.get("aussi") === "on" && (partie === "employeur" || partie === "formation") ? await recopier(sb, m.id, c, partie, d) : 0;
     rafraichir(id);
-    const e = erreurs(partie, d);
-    return e.length ? { erreur: `Enregistré, mais à corriger :\n${e.join("\n")}` } : { message: "Enregistré." };
+    const e = erreurs(partie, d), fait = n ? `Enregistré, ici et pour ${n} autre${n > 1 ? "s" : ""} alternant${n > 1 ? "s" : ""}` : "Enregistré";
+    return e.length ? { erreur: `${fait}, mais à corriger :\n${e.join("\n")}` } : { message: `${fait}.` };
   });
 }
 

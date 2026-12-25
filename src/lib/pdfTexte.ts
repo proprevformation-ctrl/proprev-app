@@ -43,6 +43,7 @@ export async function nouveauDocument(titre: string, pied: string) {
     /** `suite` : hauteur de ce qui doit rester sous le titre, sur la même page. */
     titre: (t: string, suite = 22) => { place(24 + suite); y -= 8; texte(t, { gras: true, taille: 11 }); },
     espace: (h: number) => { y -= h; },
+    nouvellePage: () => { page = doc.addPage([L, H]); y = H - M; },
     /** Les nombres (colonnes après la première) sont alignés à droite, sauf avec `gauche`. Sans en-têtes, la première colonne est en gras. */
     tableau: (entetes: string[], lignes: string[][], largeurs: number[], totalEnGras = false, gauche = false) => {
       const taille = 8.5, ligne = (cellules: string[], gras: boolean) => {
