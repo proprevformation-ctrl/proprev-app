@@ -49,7 +49,9 @@ export async function lireBoite(s: Serveur, depuis: Date, connus: (ids: string[]
       // un mail illisible s'affiche quand même, à ouvrir dans Gmail : il ne bloque pas les suivants
       const lu = content && await simpleParser(content, { skipHtmlToText: true, skipTextToHtml: true }).catch(() => null);
       const verdict = lu?.headerLines.find((h) => h.key === "authentication-results" && /:\s*mx\.google\.com/i.test(h.line))?.line ?? "";
-      mails.push({ ...e, texte: lu?.text || (lu?.html ? await enTexte(lu.html) : ""), suspect: suspect(verdict) });
+      // l'OPCO EP envoie parfois du code de page web à la place de la version texte
+      const texte = lu?.text && !/<\/(div|p|td|a)>/i.test(lu.text) ? lu.text : await enTexte(lu?.html || lu?.text || "");
+      mails.push({ ...e, texte, suspect: suspect(verdict) });
     }
     return { mails, reste: neufs.length > MAX_MAILS };
   } finally {
