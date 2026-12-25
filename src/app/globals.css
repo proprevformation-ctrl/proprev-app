@@ -174,6 +174,19 @@ label.bouton:focus-within { outline: 2px solid var(--accent); outline-offset: 2p
 .etapes li { padding: 4px 12px; border-radius: 99px; border: 1px solid var(--line); font-size: .86rem; color: var(--muted); }
 .etapes li.fait { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
 .etapes li[aria-current] { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+.page:has(> .barreEtapes) { display: flex; flex-direction: column; align-items: stretch; } /* dans une grille, la barre ne suivrait pas */
+.page:has(> .barreEtapes)::after { content: ""; height: 75vh; } /* la dernière partie peut monter jusqu'à la barre */
+.barreEtapes { position: sticky; top: var(--haut-etapes, 0px); z-index: 4; background: var(--bg); padding: 8px 0; border-bottom: 1px solid var(--line); }
+.barreEtapes ol { list-style: none; margin: 0; padding: 3px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; position: relative; }
+.barreEtapes a { display: grid; height: 100%; align-content: start; padding: 6px 12px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; font-size: .86rem; line-height: 1.35; }
+.barreEtapes a:hover { border-color: var(--accent); }
+.barreEtapes a span { color: var(--muted); font-size: .8rem; }
+.barreEtapes a.fait { background: var(--ok-soft); } .barreEtapes a.fait span { color: var(--ok); }
+.barreEtapes a.reste { background: var(--warn-soft); } .barreEtapes a.reste span { color: var(--warn); }
+.barreEtapes a[aria-current] { background: var(--accent); border-color: var(--accent); }
+.barreEtapes a[aria-current], .barreEtapes a[aria-current] span { color: var(--accent-ink); }
+@media (max-width: 1000px) { .barreEtapes ol { display: flex; overflow-x: auto; } .barreEtapes li { flex: none; } }
+@media (prefers-reduced-motion: no-preference) { html:has(.barreEtapes) { scroll-behavior: smooth; } }
 .panneau > details + details { margin-top: 10px; }
 .sousTitre { font-size: 1rem; margin: 14px 0 8px; }
 
