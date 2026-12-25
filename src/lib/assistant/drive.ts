@@ -91,6 +91,11 @@ export async function listerFichiers(): Promise<FichierDrive[]> {
   return [...fichiers.values()];
 }
 
+/** Les octets d'un PDF du dossier. */
+export async function telechargerPdf(id: string) {
+  return new Uint8Array(await (await appel(`files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`)).arrayBuffer());
+}
+
 function lireTableur(contenu: Buffer) {
   const classeur = XLSX.read(contenu, { type: "buffer" });
   return classeur.SheetNames.map((n) => `Feuille ${n}\n${XLSX.utils.sheet_to_csv(classeur.Sheets[n], { FS: " | ", blankrows: false })}`).join("\n\n");
