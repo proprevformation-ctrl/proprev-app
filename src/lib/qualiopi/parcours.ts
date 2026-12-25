@@ -63,7 +63,7 @@ export async function signataireDe(sb: SupabaseClient, s: SessionQ | null): Prom
   return { nom: infos.signataire_nom || null, email: infos.signataire_email || null };
 }
 
-type Deja = { id: string; modele: string | null; apprenant_id: string | null; formateur_id: string | null; statut: string; envoyer_le: string | null; donnees: { stagiaires?: { id: string; nom: string }[] } };
+type Deja = { id: string; modele: string | null; apprenant_id: string | null; formateur_id: string | null; statut: string; envoyer_le: string | null; joints: string[] | null; donnees: { stagiaires?: { id: string; nom: string }[] } };
 /**
  * Programme les documents automatiques d'une session. On peut recommencer : rien n'est créé en double.
  * `suite` : lancé par l'enchaînement automatique d'un dossier. Il ne s'occupe que des stagiaires du dossier, rattrape les dates
@@ -74,7 +74,7 @@ export async function programmer(sb: SupabaseClient, par: string | null, s: Sess
   const tous = await inscrits(sb, s.id), apprenants = o.suite ? tous.filter((a) => o.suite!.stagiaires.includes(a.id)) : tous;
   if (!apprenants.length) throw new Error("Inscrivez d'abord les apprenants dans la session.");
   const i = infosSession(s), blocs = lireBlocs(i.blocs, i.rncp), jour = aujourdhuiParis(), signataire = await signataireDe(sb, s), passes: string[] = [];
-  const { data, error } = await sb.from("documents_qualiopi").select("id, modele, apprenant_id, formateur_id, statut, envoyer_le, donnees").eq("session_id", s.id).neq("statut", "annule");
+  const { data, error } = await sb.from("documents_qualiopi").select("id, modele, apprenant_id, formateur_id, statut, envoyer_le, joints, donnees").eq("session_id", s.id).neq("statut", "annule");
   if (error) throw new Error(error.message);
   const deja = data as Deja[], societes = new Set<string>();
   let n = 0;
@@ -96,6 +96,8 @@ export async function programmer(sb: SupabaseClient, par: string | null, s: Sess
         if (o.suite && existe.statut === "programme" && existe.envoyer_le !== envoyerLe && !(existe.envoyer_le! <= jour && envoyerLe <= jour)) maj.envoyer_le = envoyerLe;
         // quelqu'un s'est inscrit après coup : il entre dans la fiche du groupe tant qu'elle n'est pas partie
         if (existe.statut === "programme" && parGroupe(cle)) { const l = await groupe(sb, s.id); if (JSON.stringify(l.map((y) => y.id)) !== JSON.stringify(existe.donnees.stagiaires?.map((y) => y.id))) maj.donnees = { ...existe.donnees, stagiaires: l }; }
+        // pièce ajoutée au dossier après coup : elle part avec la convocation
+        if (o.suite && cle === "convocation" && existe.statut === "programme" && JSON.stringify(existe.joints ?? []) !== JSON.stringify(o.suite.joints)) maj.joints = o.suite.joints;
         if (Object.keys(maj).length) await sb.from("documents_qualiopi").update(maj).eq("id", existe.id).eq("statut", "programme");
         continue;
       }
