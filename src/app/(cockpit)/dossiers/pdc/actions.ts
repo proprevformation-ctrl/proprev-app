@@ -1,13 +1,13 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import type { Donnees } from "@/data/alternance";
+import type { Bloc, Donnees } from "@/data/alternance";
 import { opco } from "@/data/opco";
 import { BLOCS_DEMANDE, BLOCS_SALARIE, DEMANDE_DEFAUT, RESULTATS } from "@/data/pdc";
 import type { Etat } from "@/components/FormEtat";
 import { chercherSiret } from "@/lib/annuaire";
 import { nombre } from "@/lib/alternance/calculs";
-import { erreursBlocs, siretValide } from "@/lib/alternance/controles";
+import { erreursBlocs, manquesBlocs, siretValide } from "@/lib/alternance/controles";
 import { circuits, lireChamps } from "@/lib/alternance/dossier";
 import { moi, peutEcrire } from "@/lib/auth";
 import { lancerCircuit } from "@/lib/circuit";
@@ -150,6 +150,14 @@ async function reporter(sb: Sb, dossierId: string, d: Donnees, nb: number) {
   if (error) throw new Error(error.message);
 }
 
+/** Tout est enregistré, même incomplet ; on dit aussitôt ce qui manque ou ce qui est faux. */
+function apresSaisie(blocs: Bloc[], d: Donnees, message: string) {
+  const m = manquesBlocs(blocs, d), l = [...(m.length ? [`Il manque : ${m.join(", ")}.`] : []), ...erreursBlocs(blocs, d)];
+  return l.length ? { message, erreur: `Vous pouvez continuer, mais il faudra corriger avant de valider :\n${l.join("\n")}` } : { message };
+}
+/** Tout ce qui empêche de valider la demande (signature et dépôt). */
+const aCorriger = (x: Demande, jour: string) => [...new Set(controlerDemande(x.donnees, parOrdre(x.salaries_pdc), lireOrganisme(x.dossiers.organismes).manques, jour, !!x.dossiers.formations?.programme).filter((v) => v.niveau === "bloquant").map((v) => `${v.titre} : ${v.detail}`))];
+
 export async function enregistrerDemande(id: string, _: Etat, f: FormData): Promise<Etat> {
   return essayer(async () => {
     const { m, sb } = await gestion();
@@ -173,8 +181,7 @@ export async function enregistrerDemande(id: string, _: Etat, f: FormData): Prom
     }
     await journaliser(sb, m.id, "demande PDC", id, "modification");
     rafraichir(x);
-    const e = erreursBlocs(BLOCS_DEMANDE, d);
-    return e.length ? { erreur: `Enregistré, mais à corriger :\n${e.join("\n")}` } : { message: "Enregistré." };
+    return apresSaisie(BLOCS_DEMANDE, d, "Enregistré.");
   });
 }
 
@@ -184,7 +191,8 @@ export async function enregistrerSalarie(id: string, salarieId: string | null, _
   return essayer(async () => {
     const { m, sb } = await gestion();
     const x = await modifiable(sb, id), s = lireChamps(BLOCS_SALARIE, f);
-    if (!s.nom || !s.prenom) return { erreur: "Le nom de naissance et le prénom sont nécessaires." };
+    // le nom suffit pour enregistrer : le reste s'affiche en rouge et bloque seulement la signature et le dépôt
+    if (!s.nom) return { erreur: "Écrivez au moins le nom de naissance pour enregistrer ce salarié." };
     if (salarieId) {
       const ligne = x.salaries_pdc.find((l) => l.id === salarieId);
       if (!ligne) return { erreur: "Ce salarié n'est plus dans la demande." };
@@ -199,8 +207,7 @@ export async function enregistrerSalarie(id: string, salarieId: string | null, _
     }
     await journaliser(sb, m.id, "demande PDC", id, salarieId ? "salarié modifié" : "salarié ajouté");
     rafraichir(x);
-    const e = erreursBlocs(BLOCS_SALARIE, s);
-    return e.length ? { erreur: `Enregistré, mais à corriger :\n${e.join("\n")}` } : { message: `${nomSalarie(s)} : enregistré.` };
+    return { ...apresSaisie(BLOCS_SALARIE, { ...s, opco: x.donnees.opco ?? "" }, `${nomSalarie(s)} : enregistré.`), ajoute: !salarieId };
   });
 }
 async function rattacher(sb: Sb, x: Demande, apprenantId: string, s: Donnees) {
@@ -241,9 +248,9 @@ export async function retirerSalarie(id: string, salarieId: string) {
 export async function faireSignerConvention(id: string, _e: Etat, _f: FormData): Promise<Etat> { // eslint-disable-line @typescript-eslint/no-unused-vars
   return essayer(async () => {
     const { m, sb } = await gestion();
-    const x = await modifiable(sb, id), { organisme: o, manques } = lireOrganisme(x.dossiers.organismes), d = x.donnees, salaries = parOrdre(x.salaries_pdc);
-    const bloquants = controlerDemande(d, salaries, manques, aujourdhuiParis(), !!x.dossiers.formations?.programme).filter((v) => v.pour === "convention" && v.niveau === "bloquant");
-    if (bloquants.length) return { erreur: `À corriger avant de faire signer : ${bloquants.map((v) => v.titre).join(", ")}.` };
+    const x = await modifiable(sb, id), { organisme: o } = lireOrganisme(x.dossiers.organismes), d = x.donnees, salaries = parOrdre(x.salaries_pdc);
+    const bloquants = aCorriger(x, aujourdhuiParis());
+    if (bloquants.length) return { erreur: `La demande ne peut pas partir. À corriger :\n${bloquants.join("\n")}` };
     if (!d.signataire_email) return { erreur: "Il manque l'e-mail du dirigeant qui signe (rubrique La société)." };
     if (!o.representant_email) return { erreur: "Il manque l'e-mail du représentant de l'organisme (fiche de l'organisme)." };
     const { octets, zones } = await conventionPdc(d, salaries, o, aujourdhuiParis(), await lireProgramme(x));
@@ -274,6 +281,9 @@ export async function noterDepotPdc(id: string, _: Etat, f: FormData): Promise<E
     const { d: x } = await lire(sb, id), d = x.donnees, le = champ(f, "date_depot");
     if (!le || le > aujourdhuiParis()) return { erreur: "Indiquez la date du dépôt." };
     if (f.get("signee") !== "on") return { erreur: "Cochez la case : la convention doit être signée, ou remplacée par un devis accepté." };
+    // contrôlée à la date du dépôt, pas à celle de la saisie
+    const bloquants = aCorriger(x, le);
+    if (bloquants.length) return { erreur: `Le dossier ne peut pas être validé. À corriger :\n${bloquants.join("\n")}` };
     const { data: maj, error } = await sb.from("dossiers").update({ statut: "depose", date_depot: le, numero_financeur: champ(f, "numero") ?? x.dossiers.numero_financeur, updated_at: new Date().toISOString() }).eq("id", x.dossier_id).eq("statut", "a_preparer").select("id");
     if (error) throw new Error(error.message);
     if (!maj.length) return { erreur: "Le dépôt est déjà noté." };

@@ -6,19 +6,20 @@ import { dateFr } from "../format";
 import { nouveauPapier } from "./papier";
 import { adresseSociete, horaires, jours, lieu, nomModele, prix, type Salarie } from "./regles";
 
-const euros = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, " ");
+const euros = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, " ");
 export const nb = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
 export const lignes = (t = "") => t.split(/\r?\n/).map((l) => l.trim().replace(/^[-•*]\s*/, "")).filter(Boolean);
 export const periode = (d: Donnees) => (d.debut === d.fin ? ["le ", [dateFr(d.debut)]] : ["du ", [dateFr(d.debut)], " au ", [dateFr(d.fin)]]) as (string | [string])[];
 
 /**
- * Convention de formation professionnelle : texte et présentation du modèle vierge PROPREV du 25/12/2026. Les seuls ajouts, absents du modèle,
- * n'apparaissent que si la demande en a besoin : jours non consécutifs, distance, forfait, frais annexes, certification, paiement sans subrogation.
+ * Convention de formation professionnelle : texte et présentation du modèle vierge PROPREV du 25/12/2026. Rien d'autre n'y est ajouté
+ * (demande de Prince). Trois lignes changent selon la saisie, sinon la convention serait fausse : dates non consécutives, forfait, frais annexes.
+ * Sans subrogation, la phrase du modèle sur le règlement par l'OPCO est retirée.
  */
 export async function conventionPdc(d: Donnees, salaries: Salarie[], o: Donnees, jour: string, programme?: Uint8Array) {
   const p = prix(d, salaries.length);
   if (!p) throw new Error("Prix de la formation manquant.");
-  const n = jours(d)!, heures = nb(nombre(d.heures)!), distance = d.modalite === "distance" ? nombre(d.heures)! : nombre(d.distance) ?? 0, acompte = nombre(d.acompte) ?? 0;
+  const n = jours(d)!, heures = nb(nombre(d.heures)!), acompte = nombre(d.acompte) ?? 0;
   const s = salaries.length > 1 ? "s" : "", opco = d.opco ? `l'OPCO ${d.opco.replace(/^OPCO /i, "")}` : "l'OPCO";
   const pdf = await nouveauPapier(`Convention de formation ${d.denomination}`, o), { texte, article } = pdf;
 
@@ -40,9 +41,9 @@ export async function conventionPdc(d: Donnees, salaries: Salarie[], o: Donnees,
   texte([["Moyens pédagogiques :"]], { apres: 2 });
   pdf.puces(["Apport théorique du formateur", `Réflexion collective et études de cas propres à ${d.secteur}`, "QCM en entrée et en sortie de formation", "Ressources pédagogiques PDF fournies au stagiaire en entrée de formation"]);
   texte([["Moyens techniques :"], " ressources pédagogiques en format papier et PDF, ordinateur et support de projection."]);
-  texte(["- Durée : ", [heures], " heures soit ", [String(n)], ` jour${n > 1 ? "s" : ""} de formation${distance && d.modalite === "mixte" ? `, dont ${nb(distance)} heures à distance` : ""}`]);
+  texte(["- Durée : ", [heures], " heures soit ", [String(n)], ` jour${n > 1 ? "s" : ""} de formation`]);
   texte(["- Lieu : ", [lieu(d)], d.modalite === "distance" ? "" : ` (${MODALITES[d.modalite].toLowerCase()})`]);
-  texte(["- Dates et horaires : ", ...periode(d), d.debut === d.fin ? ", " : " inclus, ", [horaires(d)], d.dates ? ` (${lignes(d.dates).join(" ")})` : ""]);
+  texte(["- Dates et horaires : ", ...periode(d), d.debut === d.fin ? ", " : " inclus, ", [horaires(d, true)], d.dates ? ` (${lignes(d.dates).join(" ")})` : ""]);
 
   article("Article 2 : Effectif formé");
   texte("- Public visé au sens de l'article L.6313-3 du code du travail : 2° De favoriser l'adaptation des travailleurs à leur poste de travail, à l'évolution des emplois ainsi que leur maintien dans l'emploi et de participer au développement de leurs compétences en lien ou non avec leur poste de travail. Elles peuvent permettre à des travailleurs d'acquérir une qualification plus élevée.");
@@ -61,15 +62,14 @@ export async function conventionPdc(d: Donnees, salaries: Salarie[], o: Donnees,
 
   article("Article 4 : Modalités de déroulement et de suivi");
   texte(`Le formateur accompagne et assiste les stagiaires tout au long de la formation, qui sera dispensée ${{ presentiel: "en présentiel", distance: "à distance", mixte: "en présentiel et à distance" }[d.modalite]}. Les stagiaires pourront le solliciter à tout moment pendant les heures de formation pour une question pédagogique afin d'obtenir une aide immédiate en vue du bon déroulement de l'action de formation.`);
-  pdf.puces(["Feuilles d'émargement signées par les stagiaires et le formateur par demi-journée", ...(distance ? ["À distance : assistance du formateur pendant les séances et relevés de connexion"] : [])]);
+  pdf.puces(["Feuilles d'émargement signées par les stagiaires et le formateur par demi-journée"]);
 
   article("Article 5 : Modalités de sanction (diplôme, titre professionnel, certification, attestation de fin de formation ou autres)");
-  texte(`${d.certifiante === "oui" ? `La formation prépare à la certification suivante : ${d.certification}.` : "En application de l'article L.6313-7 du Code du travail, les autres formations peuvent faire l'objet d'une attestation dont le titulaire peut se prévaloir."} Une attestation mentionnant les objectifs, la nature et la durée de l'action et les résultats de l'évaluation des acquis de la formation sera remise à l'issue de la formation.`);
+  texte(`En application de l'article L.6313-7 du Code du travail, les autres formations peuvent faire l'objet d'une attestation dont le titulaire peut se prévaloir. Une attestation mentionnant les objectifs, la nature et la durée de l'action et les résultats de l'évaluation des acquis de la formation sera remise à l'issue de la formation.`);
 
   article("Article 6 : Modalités de règlement");
   texte(["Le coût de la formation, objet de la présente, s'élève à : ", [euros(p.total)], " euros HT soit ", [euros(p.total)], ` euros TTC. Cette somme couvre l'intégralité des frais engagés par l'organisme de formation pour cette session. ${d.subrogation === "oui"
-    ? `En cas de prise en charge par ${opco}, le règlement sera effectué par l'OPCO dans la limite de l'accord de prise en charge ; le solde éventuel restera à la charge de l'entreprise. À régler à réception de la facture sous 30 jours.`
-    : `À régler par l'entreprise à réception de la facture sous 30 jours. L'entreprise demande ensuite son remboursement à ${opco}, dans la limite de l'accord de prise en charge.`}`]);
+    ? `En cas de prise en charge par ${opco}, le règlement sera effectué par l'OPCO dans la limite de l'accord de prise en charge ; le solde éventuel restera à la charge de l'entreprise. ` : ""}À régler à réception de la facture sous 30 jours.`]);
 
   pdf.reserver(270); // les signatures ne restent pas seules sur la dernière page
   article("Article 7 : Dédit ou abandon");

@@ -6,6 +6,13 @@ import { age, ajouterMois, limiteDepot, nbJours, niveau6, nombre, periodesRemune
 const chiffres = (t = "") => t.replace(/\D/g, "");
 export const nettoyerNir = (t = "") => t.toUpperCase().replace(/[^0-9AB]/g, "").slice(0, 13);
 
+/** Vrai si la clé est écrite (15 caractères) et qu'elle ne correspond pas aux 13 premiers. */
+function cleNirFausse(t: string) {
+  const n = t.toUpperCase().replace(/[^0-9AB]/g, "");
+  if (!/^\d{5}(\d{2}|2[AB])\d{8}$/.test(n)) return false;
+  return 97 - (Number(n.slice(0, 13).replace("2A", "19").replace("2B", "18")) % 97) !== Number(n.slice(13));
+}
+
 /** Clé de contrôle d'un SIRET (La Poste a sa propre règle). */
 export function siretValide(t?: string) {
   const s = chiffres(t);
@@ -14,21 +21,23 @@ export function siretValide(t?: string) {
   return somme % 10 === 0 || (s.startsWith("356000000") && [...s].reduce((n, c) => n + Number(c), 0) % 5 === 0);
 }
 
-const requis = (c: Champ, d: Donnees) => c.requis === true || (typeof c.requis === "function" && c.requis(d));
+export const estRequis = (c: Champ, d: Donnees) => c.requis === true || (typeof c.requis === "function" && c.requis(d));
 
 /** Champs obligatoires encore vides dans une partie. */
 export const manques = (partie: Partie, d: Donnees) => manquesBlocs(BLOCS[partie], d);
 export function manquesBlocs(blocs: Bloc[], d: Donnees) {
-  return blocs.flatMap((b) => b.champs.filter((c) => requis(c, d) && !d[c.k]?.trim()).map((c) => `${c.l}${/^(ma\d|rl|lieu)_/.test(c.k) ? ` (${b.titre.toLowerCase()})` : ""}`));
+  return blocs.flatMap((b) => b.champs.filter((c) => estRequis(c, d) && !d[c.k]?.trim()).map((c) => `${c.l}${/^(ma\d|rl|lieu)_/.test(c.k) ? ` (${b.titre.toLowerCase()})` : ""}`));
 }
 
 /** Format des réponses : dates, e-mails, nombres, choix, SIRET, codes postaux. */
-export function erreursBlocs(blocs: Bloc[], d: Donnees): string[] {
-  const l: string[] = [];
-  const e = (faux: unknown, t: string) => { if (faux) l.push(t); };
+export const erreursBlocs = (blocs: Bloc[], d: Donnees) => erreursChamps(blocs, d).map((e) => e.t);
+/** Les mêmes, avec la case concernée. */
+export function erreursChamps(blocs: Bloc[], d: Donnees) {
+  const l: { k: string; t: string }[] = [];
   for (const c of blocs.flatMap((b) => b.champs)) {
     const v = d[c.k];
     if (!v) continue;
+    const e = (faux: unknown, t: string) => { if (faux) l.push({ k: c.k, t }); };
     e(c.type === "date" && !/^(19|20)\d{2}-\d{2}-\d{2}$/.test(v), `${c.l} : date à corriger.`);
     e(c.type === "heure" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v), `${c.l} : heure à corriger.`);
     e(c.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), `${c.l} : adresse à corriger.`);
@@ -41,8 +50,10 @@ export function erreursBlocs(blocs: Bloc[], d: Donnees): string[] {
     e(c.k === "idcc" && !/^\d{1,4}$/.test(v), "Code IDCC : 4 chiffres attendus.");
   }
   if (d.nir) {
-    const n = nettoyerNir(d.nir);
+    const n = nettoyerNir(d.nir), e = (faux: unknown, t: string) => { if (faux) l.push({ k: "nir", t }); };
     e(!/^\d{5}(\d{2}|2[AB])\d{6}$/.test(n), "Numéro de sécurité sociale : 13 caractères attendus, sans la clé.");
+    e(/^\d{3}(00|1[3-9])/.test(n), "Le numéro de sécurité sociale contient un mois de naissance impossible.");
+    e(cleNirFausse(d.nir), "Numéro de sécurité sociale : la clé (les 2 derniers chiffres) ne correspond pas. Un chiffre est sans doute faux.");
     e(d.sexe && /^[12]/.test(n) && (n[0] === "1") !== (d.sexe === "M"), "Le numéro de sécurité sociale ne correspond pas au sexe indiqué.");
     e(d.naissance && /^[12]/.test(n) && n.slice(1, 3) !== d.naissance.slice(2, 4), "Le numéro de sécurité sociale ne correspond pas à l'année de naissance.");
   }

@@ -88,7 +88,7 @@ export const BLOCS_SALARIE: Bloc[] = [
     { k: "naissance_ville", l: "Ville de naissance", requis: true },
     { k: "naissance_pays", l: "Pays de naissance", requis: true },
     { k: "nationalite", l: "Nationalité", requis: constructys, aide: "Demandée par Constructys." },
-    { k: "nir", l: "N° de sécurité sociale (13 premiers caractères, sans la clé)", requis: true, max: 21 },
+    { k: "nir", l: "N° de sécurité sociale", requis: true, max: 21, aide: "13 caractères. Ajoutez les 2 chiffres de la clé si vous les avez : le Cockpit vérifie alors tout le numéro." },
     { k: "voie", l: "Adresse personnelle (n° et rue)", requis: true },
     { k: "cp", l: "Code postal", requis: true, max: 5 },
     { k: "commune", l: "Ville", requis: true },
