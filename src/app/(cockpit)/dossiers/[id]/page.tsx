@@ -5,6 +5,7 @@ import { moi } from "@/lib/auth";
 import { controlerDossier } from "@/lib/controles";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { dateFr, euros, STATUTS_DOSSIER, STATUTS_TACHE, TYPES_DOSSIER } from "@/lib/format";
+import { ouvrirContrat } from "../../alternance/actions";
 import { ajouterApprenant, ajouterTacheDossier, creerFacture, modifierDossier } from "../actions";
 
 export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]">) {
@@ -24,6 +25,8 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
     sb.from("signatures").select("id, titre, signataire_nom, statut").eq("dossier_id", id),
     sb.from("formations").select("intitule").order("intitule").limit(1000),
   ]);
+  const alternance = argent && d.type === "alternance";
+  const { data: contrat } = alternance ? await sb.from("contrats_alternance").select("id, apprenant_id").eq("dossier_id", id).maybeSingle() : { data: null };
   const ent = d.entreprises as { id: string; nom: string; effectif: number | null } | null;
   const apprenants = (liens ?? []).map((l) => l.apprenants as unknown as { id: string; nom: string; prenom: string | null; email: string | null; etat_dossier: string });
   const verdicts = controlerDossier(d, { nbApprenants: apprenants.length, effectif: ent?.effectif ?? null, factures: factures ?? [] });
@@ -38,7 +41,8 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
         </div>
         <div className="barre">
           <span className="pastille info">{STATUTS_DOSSIER[d.statut]}</span>
-          <Link className="bouton principal" href={`/dossiers/${id}/depot`}>Fiche de dépôt</Link>
+          {contrat && <Link className="bouton principal" href={`/alternance/${contrat.id}`}>Contrat d&apos;apprentissage</Link>}
+          <Link className={"bouton" + (contrat ? "" : " principal")} href={`/dossiers/${id}/depot`}>Fiche de dépôt</Link>
           <Link className="bouton" href={`/mails?dossier=${id}`}>Programmer un mail</Link>
           <Link className="bouton" href={`/signatures?dossier=${id}`}>Faire signer</Link>
         </div>
@@ -62,7 +66,8 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
         <section className="panneau">
           <h2>Apprenants ({apprenants.length})</h2>
           {apprenants.length ? <table><tbody>{apprenants.map((a) => (
-            <tr key={a.id}><td>{a.nom} {a.prenom}<br /><span className="discret">{a.email ?? ""}</span></td><td><span className={"pastille " + (a.etat_dossier === "Complet" ? "ok" : a.etat_dossier === "Rien reçu" ? "crit" : "warn")}>{a.etat_dossier}</span></td></tr>
+            <tr key={a.id}><td>{a.nom} {a.prenom}<br /><span className="discret">{a.email ?? ""}</span></td><td><span className={"pastille " + (a.etat_dossier === "Complet" ? "ok" : a.etat_dossier === "Rien reçu" ? "crit" : "warn")}>{a.etat_dossier}</span></td>
+              {alternance && !contrat && <td><form action={ouvrirContrat.bind(null, id, a.id)}><button className="bouton petit">Ouvrir le contrat d&apos;apprentissage</button></form></td>}</tr>
           ))}</tbody></table> : <p className="vide">Aucun apprenant.</p>}
           <form action={ajouterApprenant.bind(null, id, ent?.id ?? null)} className="form" style={{ marginTop: 12 }}>
             <label>Nom *<input name="nom" required /></label>

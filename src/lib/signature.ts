@@ -11,11 +11,13 @@ export function lienSignature(jeton: string) {
 }
 
 /** Les polices PDF standard ne couvrent que l'alphabet latin : on remplace le reste pour ne pas faire échouer la signature. */
+const LETTRES: Record<string, string> = { Ł: "L", ł: "l", Đ: "D", đ: "d", ı: "i", Ħ: "H", ħ: "h" };
 const AUTORISES = new Set("’‘“”–—€…•œŒ".split(""));
 export function latin(t: string) {
   return Array.from(t).map((c) => {
     if (/\s/.test(c)) return " ";
     if (c.charCodeAt(0) <= 255 || AUTORISES.has(c)) return c;
+    if (LETTRES[c]) return LETTRES[c];
     const base = c.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     return base.length === 1 && base.charCodeAt(0) <= 255 ? base : "?";
   }).join("");
@@ -24,6 +26,8 @@ export function latin(t: string) {
 type Preuve = {
   titre: string; signataire: string; email: string; signeLe: Date; ip: string; agent: string;
   empreinteOriginale: string; reference: string;
+  /** Emplacement prévu dans le document (page à partir de 0) ; sinon en bas de la dernière page. */
+  zone?: { page: number; x: number; y: number; l: number; h: number } | null;
 };
 
 /**
@@ -35,12 +39,19 @@ export async function apposerSignature(pdf: Uint8Array, signaturePng: Uint8Array
   const police = await doc.embedFont(StandardFonts.Helvetica);
   const gras = await doc.embedFont(StandardFonts.HelveticaBold);
   const image = await doc.embedPng(signaturePng);
-  const derniere = doc.getPage(doc.getPageCount() - 1);
-  const { width } = derniere.getSize();
-  const l = 170, h = (image.height / image.width) * l;
-  derniere.drawRectangle({ x: width - l - 50, y: 40, width: l + 20, height: h + 34, color: rgb(1, 1, 1), borderColor: rgb(0.6, 0.6, 0.6), borderWidth: 0.6 });
-  derniere.drawImage(image, { x: width - l - 40, y: 58, width: l, height: h });
-  derniere.drawText(latin(`Signé par ${p.signataire} le ${p.signeLe.toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`), { x: width - l - 44, y: 46, size: 7, font: police, color: rgb(0.2, 0.2, 0.2) });
+  const mention = latin(`Signé par ${p.signataire} le ${p.signeLe.toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`);
+  if (p.zone) {
+    const { x, y, l, h } = p.zone, page = doc.getPage(p.zone.page), t = image.scaleToFit(l, h - 10);
+    page.drawImage(image, { x, y: y + 9, ...t });
+    page.drawText(mention, { x, y: y + 1, size: Math.min(6.5, (l / police.widthOfTextAtSize(mention, 100)) * 100), font: police, color: rgb(0.2, 0.2, 0.2) });
+  } else {
+    const derniere = doc.getPage(doc.getPageCount() - 1);
+    const { width } = derniere.getSize();
+    const l = 170, h = (image.height / image.width) * l;
+    derniere.drawRectangle({ x: width - l - 50, y: 40, width: l + 20, height: h + 34, color: rgb(1, 1, 1), borderColor: rgb(0.6, 0.6, 0.6), borderWidth: 0.6 });
+    derniere.drawImage(image, { x: width - l - 40, y: 58, width: l, height: h });
+    derniere.drawText(mention, { x: width - l - 44, y: 46, size: 7, font: police, color: rgb(0.2, 0.2, 0.2) });
+  }
 
   const preuve = doc.addPage([595.28, 841.89]);
   let y = 780;

@@ -7,10 +7,10 @@ export const metadata = { title: "Signature d'un document · Proprev Formation" 
 export default async function Signer({ params }: PageProps<"/signer/[jeton]">) {
   const { jeton } = await params;
   const admin = supabaseAdmin();
-  const { data: s } = await admin.from("signatures").select("titre, signataire_nom, statut, expire_le, signe_le, fichier_original").eq("jeton", jeton).maybeSingle();
+  const { data: s } = await admin.from("signatures").select("titre, signataire_nom, statut, expire_le, signe_le, fichier_original, groupe").eq("jeton", jeton).maybeSingle();
   let contenu: React.ReactNode;
   if (!s) contenu = <p className="message erreur">Ce lien n&apos;est pas valable.</p>;
-  else if (s.statut === "signe") contenu = <p className="message ok">Ce document a été signé le {dateHeureFr(s.signe_le)}. Une copie vous a été envoyée par e-mail.</p>;
+  else if (s.statut === "signe") contenu = <p className="message ok">Ce document a été signé le {dateHeureFr(s.signe_le)}. {s.groupe ? "Vous recevrez la copie finale quand toutes les parties auront signé." : "Une copie vous a été envoyée par e-mail."}</p>;
   else if (s.statut !== "en_attente" || new Date(s.expire_le) < new Date()) contenu = <p className="message alerte">Ce lien a expiré ou la demande a été annulée. Contactez Proprev Formation.</p>;
   else {
     const { data: u } = await admin.storage.from("documents").createSignedUrl(s.fichier_original, 3600);
@@ -21,7 +21,7 @@ export default async function Signer({ params }: PageProps<"/signer/[jeton]">) {
           <iframe src={u.signedUrl} title={s.titre} style={{ width: "100%", height: "70vh", border: "1px solid var(--line)", borderRadius: 8, background: "#fff" }} />
           <p><a href={u.signedUrl} target="_blank" rel="noopener">Ouvrir le document dans un nouvel onglet</a></p>
         </>}
-        <PadSignature jeton={jeton} />
+        <PadSignature jeton={jeton} plusieurs={!!s.groupe} />
       </>
     );
   }

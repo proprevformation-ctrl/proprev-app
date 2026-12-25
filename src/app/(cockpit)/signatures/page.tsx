@@ -4,7 +4,7 @@ import { lienSignature } from "@/lib/signature";
 import { annulerSignature } from "./actions";
 import FormSignature from "./FormSignature";
 
-const ETATS: Record<string, [string, string]> = { en_attente: ["en attente", "warn"], signe: ["signé", "ok"], refuse: ["refusé", "crit"], expire: ["expiré", ""], annule: ["annulé", ""] };
+const ETATS: Record<string, [string, string]> = { a_venir: ["pas encore son tour", ""], en_attente: ["en attente", "warn"], signe: ["signé", "ok"], refuse: ["refusé", "crit"], expire: ["expiré", ""], annule: ["annulé", ""] };
 
 export default async function Signatures({ searchParams }: PageProps<"/signatures">) {
   const { dossier } = await searchParams;

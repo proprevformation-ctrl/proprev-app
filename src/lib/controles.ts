@@ -28,8 +28,10 @@ export function controlerDossier(d: Dossier, opts: { nbApprenants: number; effec
     else if (j !== null && j < 15) v.push({ niveau: "attention", titre: `Formation dans ${j} jours`, detail: "Déposez le dossier maintenant." });
   }
   if (opts.effectif != null && opts.nbApprenants > opts.effectif) v.push({ niveau: "bloquant", titre: "Plus de stagiaires que de salariés", detail: "Les stagiaires doivent être salariés de l'entreprise aux dates de formation." });
+  // l'alternance se facture par échéances, pendant le contrat
+  const parEcheances = ["alternance", "contrat_pro"].includes(d.type);
   for (const f of opts.factures) {
-    if (d.date_fin && f.date_facture < d.date_fin) v.push({ niveau: "bloquant", titre: "Facture datée avant la fin de la formation", detail: "La facture se date le dernier jour de formation ou après." });
+    if (!parEcheances && d.date_fin && f.date_facture < d.date_fin) v.push({ niveau: "bloquant", titre: "Facture datée avant la fin de la formation", detail: "La facture se date le dernier jour de formation ou après." });
     if (d.montant_accorde != null && Number(f.montant_ht) > Number(d.montant_accorde)) v.push({ niveau: "bloquant", titre: "Montant facturé supérieur à l'accord", detail: "Facturez le montant accordé, pas le devis." });
   }
   if (d.statut === "realise" && d.date_fin && (joursAvant(d.date_fin) ?? 0) < -15 && !opts.factures.length) v.push({ niveau: "attention", titre: "Formation terminée depuis plus de 15 jours sans facture", detail: "Facturez maintenant." });
