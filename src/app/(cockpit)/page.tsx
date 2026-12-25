@@ -7,7 +7,7 @@ export default async function TableauDeBord() {
   const m = await moi();
   const sb = await supabaseServeur();
   const aujourdHui = new Date().toISOString().slice(0, 10);
-  const [dossiers, taches, mails, signatures, affaires, posts, demandes, propositions, qualiopi, suites] = await Promise.all([
+  const [dossiers, taches, mails, signatures, affaires, posts, demandes, propositions, qualiopi, suites, reponses] = await Promise.all([
     sb.from("dossiers").select("id, statut, date_debut, date_depot"),
     sb.from("taches").select("id, titre, echeance, priorite, statut, responsable").neq("statut", "fait").order("echeance", { nullsFirst: false }),
     sb.from("mails_programmes").select("id, destinataire, sujet, envoyer_le, statut").in("statut", ["programme", "erreur"]).order("envoyer_le").limit(5),
@@ -18,6 +18,7 @@ export default async function TableauDeBord() {
     sb.from("propositions_ia").select("id", { count: "exact" }).eq("statut", "a_valider").limit(1),
     sb.from("documents_qualiopi").select("id", { count: "exact", head: true }).in("statut", ["a_traiter", "brouillon"]),
     sb.from("suites").select("dossier_id", { count: "exact", head: true }).eq("actif", true).is("terminee_le", null),
+    sb.from("messages_financeurs").select("id", { count: "exact", head: true }).eq("statut", "a_valider"), // vide pour les autres rôles
   ]);
   const D = dossiers.data ?? [];
   const T = taches.data ?? [];
@@ -41,6 +42,7 @@ export default async function TableauDeBord() {
         {!!propositions.count && <Link className="kpi warn" href="/equipe-ia"><b>{propositions.count}</b><span>propositions de l&apos;équipe IA à valider</span></Link>}
         <Link className={"kpi " + (urgentsDepot ? "crit" : "ok")} href="/dossiers?statut=a_preparer"><b>{urgentsDepot}</b><span>dossiers à déposer, formation dans moins de 15 jours</span></Link>
         <Link className={"kpi " + (enRetard.length ? "crit" : "ok")} href="/taches"><b>{enRetard.length}</b><span>tâches en retard</span></Link>
+        {!!reponses.count && <Link className="kpi warn" href="/financeurs"><b>{reponses.count}</b><span>réponses de financeurs à traiter</span></Link>}
         <Link className="kpi warn" href="/dossiers?statut=en_analyse"><b>{compte("depose") + compte("en_analyse")}</b><span>dossiers en attente du financeur</span></Link>
         <Link className="kpi" href="/dossiers?statut=realise"><b>{compte("realise")}</b><span>formations réalisées à facturer</span></Link>
         {!!suites.count && <Link className="kpi" href="/automatique"><b>{suites.count}</b><span>dossiers automatiques en marche : voir ce qui vous attend</span></Link>}

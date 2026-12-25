@@ -76,3 +76,10 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Calendrier repris du dossier modèle de la direction : le programme part avec la convention ou le contrat (jamais avec la convocation), la convocation après la signature, 7 jours avant le début, le positionnement le premier jour, les questionnaires le dernier jour, l'enquête à 6 mois. Une date sur un document est toujours celle du vrai envoi ou de la vraie signature.
 - La facture part seule seulement si le dossier est réglé ainsi et qu'aucune vérification n'est demandée. Numéro et PDF sont créés ensemble (`src/lib/pdc/facturer.ts`).
 - PostgREST réapplique les filtres `.or()` aux lignes modifiées : sur un `update`, un `.or()` qui porte sur une colonne modifiée ne renvoie rien. Utiliser `.eq()` ou `.is()`.
+
+## Réponses des financeurs
+
+- Adresses d'envoi et liaisons possibles dans `src/data/financeurs.ts`, lecture des mails dans `src/lib/financeurs/lecture.ts` (fonctions pures), boîte Gmail en lecture seule dans `boite.ts`, rangement dans `passage.ts`.
+- Un mail ne modifie jamais un dossier ni une facture : une personne clique. Un accord déclenche les convocations, un faux mail aussi.
+- N'ajouter un format reconnu qu'à partir d'un vrai mail reçu ; sinon le message reste « À lire ». Ne jamais ouvrir ni garder un code de connexion.
+- Seul un court extrait est gardé, jamais le mail entier. Aucun vrai mail ni nom dans le dépôt.
