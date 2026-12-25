@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import BarreEtapes, { type EtapeSuivie } from "@/components/BarreEtapes";
 import ChampsAlternance from "@/components/ChampsAlternance";
 import Copier from "@/components/Copier";
 import CopierLien from "@/components/CopierLien";
@@ -20,7 +21,6 @@ import { lienSignature } from "@/lib/signature";
 import { supabaseServeur } from "@/lib/supabase/server";
 import * as agir from "../actions";
 
-const ETAPES = ["Demande", "Salariés", "Convention", "Dépôt", "Émargement", "Fin de formation"];
 const ETATS: Record<string, [string, string]> = { a_venir: ["attend son tour", ""], en_attente: ["à signer", "warn"], signe: ["signé", "ok"], refuse: ["refusé", "crit"] };
 
 /** Valeurs lisibles d'une fiche, à recopier sur le portail. */
@@ -75,12 +75,21 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
   const p = prix(d, salaries.length), n = jours(d), cible = opco(d.opco), portail = PORTAILS[d.opco];
   const autres = (connus ?? []).filter((a) => !salaries.some((s) => s.apprenant_id === a.id));
   const deSalarie = new Set(["Aucun salarié", ...salaries.map((s) => nomSalarie(s.donnees))]);
-  const demandeOk = !pour("convention").some((v) => v.niveau === "bloquant" && !deSalarie.has(v.titre));
   const seances = demiJournees(d), formes = stagiairesFormes(salaries), finNotee = salaries.length > 0 && salaries.every((s) => s.fin), finFigee = !!(finSignee.certificats || finSignee.attestations);
   const termine = !!d.fin && jour >= d.fin, aInscrire = session ? salaries.filter((s) => !session.session_apprenants.some((i) => i.apprenant_id === s.apprenant_id)) : [];
   const cle = (l: { date: string; debut: string; fin: string }[]) => l.map((s) => `${s.date} ${s.debut.slice(0, 5)} ${s.fin.slice(0, 5)}`).join();
-  const etape = depose ? (signe(finSignee.certificats) && signe(finSignee.attestations) ? 7 : termine ? 6 : 5) : signe(circuit) ? 4 : prete ? 3 : demandeOk ? 2 : 1;
   const incomplet = (s: (typeof salaries)[number]) => controles.some((v) => v.titre === nomSalarie(s.donnees) && v.niveau === "bloquant");
+  const resteDemande = controles.filter((v) => v.niveau === "bloquant" && !deSalarie.has(v.titre)), resteSalaries = salaries.filter(incomplet).length;
+  const attendues = (session?.seances.length ?? 0) * (salaries.length + 1), signees = (session?.seances ?? []).reduce((t, s) => t + salaries.filter((y) => s.emargements.some((e) => e.apprenant_id === y.apprenant_id)).length + (s.emargements.some((e) => e.formateur_id) ? 1 : 0), 0);
+  const e = (id: string, titre: string, etat: EtapeSuivie["etat"], detail: string): EtapeSuivie => ({ id, titre, etat, detail });
+  const etapes = [
+    depose || !resteDemande.length ? e("demande", "Demande", "fait", "complète") : e("demande", "Demande", "reste", "à compléter"),
+    !salaries.length ? e("salaries", "Salariés", "reste", "à ajouter") : depose || !resteSalaries ? e("salaries", "Salariés", "fait", `${salaries.length} complet${salaries.length > 1 ? "s" : ""}`) : e("salaries", "Salariés", "reste", `${resteSalaries} à compléter`),
+    signe(circuit) ? e("convention", "Convention", "fait", "signée") : depose && !circuit ? e("convention", "Convention", "fait", "hors Cockpit") : circuit ? e("convention", "Convention", "reste", "signature en cours") : prete ? e("convention", "Convention", "reste", "à faire signer") : e("convention", "Convention", "attente", "après 1 et 2"),
+    depose ? e("depot", "Dépôt", "fait", `le ${dateFr(dossier.date_depot)}`) : depotPret && signe(circuit) ? e("depot", "Dépôt", "reste", "à déposer") : e("depot", "Dépôt", "attente", "après la convention"),
+    attendues > 0 && signees === attendues ? e("emargement", "Émargement", "fait", "signé par tous") : finNotee ? e("emargement", "Émargement", "fait", "heures notées") : !depose ? e("emargement", "Émargement", "attente", "après le dépôt") : session ? e("emargement", "Émargement", d.debut && jour >= d.debut ? "reste" : "attente", `${signees} signature${signees > 1 ? "s" : ""} sur ${attendues}`) : e("emargement", "Émargement", "reste", "à préparer"),
+    signe(finSignee.certificats) && signe(finSignee.attestations) ? e("fin", "Fin de formation", "fait", "documents signés") : !termine ? e("fin", "Fin de formation", "attente", d.fin ? `le ${dateFr(d.fin)}` : "après la formation") : e("fin", "Fin de formation", "reste", !finNotee ? "résultats à noter" : finFigee ? "signature en cours" : "à faire signer"),
+  ];
   return (
     <>
       <div className="entete">
@@ -94,11 +103,12 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
           <Link className="bouton" href={`/dossiers/${x.dossier_id}`}>Dossier, tâches et facture</Link>
         </div>
       </div>
-      <ol className="etapes" aria-label="Étapes de la demande">{ETAPES.map((t, i) => <li key={t} className={etape > i + 1 ? "fait" : ""} aria-current={etape === i + 1 ? "step" : undefined}>{i + 1}. {t}</li>)}</ol>
+      <BarreEtapes nom="Étapes de la demande" etapes={etapes} />
       {fige && <p className="message alerte">{depose ? `Demande déposée le ${dateFr(dossier.date_depot)}.` : "La convention est signée ou en cours de signature."} Les informations sont figées.</p>}
 
-      <section className="panneau">
+      <section className="panneau" id="demande">
         <h2>1. La demande</h2>
+        {!fige && resteDemande.length > 0 && <div className="message alerte" style={{ marginBottom: 12 }}><b>Ce qu&apos;il reste à faire</b><ul className="liste">{resteDemande.map((v, i) => <li key={i}><b>{v.titre}.</b> {v.detail}</li>)}</ul></div>}
         {fige ? <Recopier titre="Société, formation et financement" lignes={valeurs(BLOCS_DEMANDE, d)} />
           : <FormEtat action={agir.enregistrerDemande.bind(null, id)} bouton="Enregistrer la demande" principal version={x.updated_at}><ChampsAlternance blocs={BLOCS_DEMANDE} d={d} /></FormEtat>}
         {formation && <div style={{ marginTop: 16 }} id="programme">
@@ -113,6 +123,7 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
         {salaries.map((s) => (
           <details key={s.id} className="post">
             <summary><b>{nomSalarie(s.donnees)}</b> <span className={"pastille " + (incomplet(s) ? "warn" : "ok")}>{incomplet(s) ? "à compléter" : "complet"}</span></summary>
+            {!fige && incomplet(s) && <div className="message alerte" style={{ margin: "10px 0" }}><b>Ce qu&apos;il reste à faire</b><ul className="liste">{controles.filter((v) => v.titre === nomSalarie(s.donnees) && v.niveau === "bloquant").map((v, i) => <li key={i}>{v.detail}</li>)}</ul></div>}
             {fige ? <table><tbody>{valeurs(BLOCS_SALARIE, s.donnees).map(([l, v]) => <tr key={l}><td className="discret">{l}</td><td>{v}</td></tr>)}</tbody></table> : <>
               <FormEtat action={agir.enregistrerSalarie.bind(null, id, s.id)} bouton="Enregistrer ce salarié" version={s.updated_at}><ChampsAlternance blocs={BLOCS_SALARIE} d={s.donnees} /></FormEtat>
               <form action={agir.retirerSalarie.bind(null, id, s.id)}><button className="bouton petit danger">Retirer de la demande</button></form>
