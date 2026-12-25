@@ -55,7 +55,7 @@ export function lireChamps(blocs: Bloc[], f: FormData): Donnees {
 export const nomApprenti = (a: Donnees) => [a.prenom, a.nom].filter(Boolean).join(" ") || "Apprenti à préciser";
 
 // ---------- Signatures ----------
-export const TITRES = { cerfa: "Contrat d'apprentissage", convention: "Convention de formation" } as const;
+export const TITRES = { cerfa: "Contrat d'apprentissage", convention: "Convention de formation", certificats: "Certificats de réalisation", attestations: "Attestations de formation" } as const;
 /** Demandes de signature encore valables pour un document (aucune annulée). */
 export function circuits<S extends { titre: string; statut: string; groupe: string | null }>(signatures: S[], doc: keyof typeof TITRES) {
   const g = new Map<string, S[]>();

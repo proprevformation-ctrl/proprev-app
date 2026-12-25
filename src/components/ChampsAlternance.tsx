@@ -23,7 +23,7 @@ export default function ChampsAlternance({ blocs, d, strict = false }: { blocs: 
               <textarea name={c.k} defaultValue={d[c.k] ?? ""} required={requis} maxLength={8000} aria-describedby={aide} />
             ) : (
               <input name={c.k} defaultValue={d[c.k] ?? ""} required={requis} maxLength={c.max ?? 200} aria-describedby={aide}
-                type={c.type === "date" ? "date" : c.type === "email" ? "email" : "text"} inputMode={c.type === "nombre" ? "decimal" : undefined} />
+                type={c.type === "date" ? "date" : c.type === "email" ? "email" : c.type === "heure" ? "time" : "text"} inputMode={c.type === "nombre" ? "decimal" : undefined} />
             )}
             {c.aide && <small id={aide} className="discret">{c.aide}</small>}
           </label>

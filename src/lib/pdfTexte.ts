@@ -42,7 +42,6 @@ export async function nouveauDocument(titre: string, pied: string) {
     texte,
     titre: (t: string) => { place(46); y -= 8; texte(t, { gras: true, taille: 11 }); },
     espace: (h: number) => { y -= h; },
-    nouvellePage: () => { page = doc.addPage([L, H]); y = H - M; },
     /** Les nombres (colonnes après la première) sont alignés à droite. */
     tableau: (entetes: string[], lignes: string[][], largeurs: number[], totalEnGras = false) => {
       const taille = 8.5, ligne = (cellules: string[], gras: boolean) => {

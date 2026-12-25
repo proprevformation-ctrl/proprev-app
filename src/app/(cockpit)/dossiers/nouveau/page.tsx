@@ -40,7 +40,7 @@ export default async function NouveauDossier({ searchParams }: PageProps<"/dossi
             </label>
             <label>Nouvelle société : son SIRET<input name="siret" inputMode="numeric" maxLength={18} /><small className="discret">Le nom, l&apos;adresse et le dirigeant viennent de l&apos;annuaire officiel.</small></label>
             <label>Nouvelle société : son nom, si vous n&apos;avez pas le SIRET<input name="nom" maxLength={200} /></label>
-            <label className="plein">Formation demandée (une seule par demande)<input name="formation" list="formations" maxLength={200} /><small className="discret">Si cette formation a déjà servi, ses objectifs et son programme sont repris.</small></label>
+            <label className="plein">Formation demandée (une seule par demande)<input name="formation" list="formations" maxLength={200} /><small className="discret">Ses objectifs et son programme viennent de « Formations et programmes ».</small></label>
             <datalist id="formations">{(formations ?? []).map((x) => <option key={x.intitule} value={x.intitule} />)}</datalist>
           </FormEtat>
         </section>

@@ -9,11 +9,14 @@ const demandeCoordonnees = (d: Donnees) => ["Atlas", "Constructys"].includes(d.o
 const atlas = (d: Donnees) => d.opco === "Atlas";
 const constructys = (d: Donnees) => d.opco === "Constructys";
 
-export const CENTRE = "2 avenue du 1er Mai, 1er étage, 91120 Palaiseau";
+export const CENTRE = "2 avenue du 1er Mai, 91120 Palaiseau";
+/** Coordonnées et textes fixes des modèles PROPREV du 25/12/2026. */
+export const COORDONNEES = { adresse: "2 Avenue du 1er Mai, 91120 Palaiseau", ville: "PALAISEAU", ape: "8559B", telephone: "07.51.30.25.28", courriel: "contact@proprevformation.fr", tribunal: "Tribunal judiciaire d'ÉVRY" };
 export const MENTIONS_TVA: Record<string, string> = {
-  "293b": "TVA non applicable, article 293 B du code général des impôts",
-  "261": "Exonération de TVA, article 261-4-4° a du code général des impôts",
+  "261": "non applicable, article 261-4-4° a du CGI",
+  "293b": "non applicable, article 293 B du CGI",
 };
+export const RESULTATS: Record<string, string> = { acquis: "Acquis", partiel: "Partiellement acquis", non: "Non acquis" };
 export const MODALITES: Record<string, string> = { presentiel: "Présentiel", distance: "À distance", mixte: "Mixte : présentiel et à distance" };
 export const OBJECTIFS: Record<string, string> = { adaptation: "Adaptation au poste ou maintien dans l'emploi", developpement: "Perfectionnement, développement des compétences" };
 
@@ -45,8 +48,11 @@ export const BLOCS_DEMANDE: Bloc[] = [
     { k: "objectif", l: "But de la formation", options: OBJECTIFS, requis: true },
     { k: "debut", l: "Premier jour", type: "date", requis: true },
     { k: "fin", l: "Dernier jour", type: "date", requis: true },
-    { k: "dates", l: "Dates exactes, si les jours ne se suivent pas", max: 300 },
-    { k: "horaires", l: "Horaires", requis: true },
+    { k: "dates", l: "Dates exactes, si les jours ne se suivent pas", type: "long", aide: "Écrivez chaque jour comme ceci : 05/11/2026, 12/11/2026." },
+    { k: "matin_debut", l: "Matin, début", type: "heure", requis: (d) => !d.aprem_debut || !!d.matin_fin },
+    { k: "matin_fin", l: "Matin, fin", type: "heure", requis: (d) => !!d.matin_debut },
+    { k: "aprem_debut", l: "Après-midi, début", type: "heure", requis: (d) => !!d.aprem_fin },
+    { k: "aprem_fin", l: "Après-midi, fin", type: "heure", requis: (d) => !!d.aprem_debut },
     { k: "heures", l: "Durée en heures, par salarié", type: "nombre", requis: true, aide: "14 h = 2 jours, 21 h = 3 jours, 28 h = 4 jours." },
     { k: "modalite", l: "Modalité", options: MODALITES, requis: true },
     { k: "distance", l: "Dont heures à distance", type: "nombre", requis: (d) => d.modalite === "mixte" },
@@ -57,18 +63,18 @@ export const BLOCS_DEMANDE: Bloc[] = [
     { k: "certification", l: "Nom et code de la certification", requis: (d) => d.certifiante === "oui" },
     { k: "objectif_pro", l: "Ce que le salarié saura faire à la fin", type: "long", requis: true },
     { k: "objectifs", l: "Objectifs pédagogiques (un par ligne)", type: "long", requis: true },
-    { k: "contenu", l: "Programme (contenu, jour par jour)", type: "long", aide: "Il sera ajouté en annexe de la convention. Laissez vide si vous joignez un programme à part." },
-    { k: "moyens_humains", l: "Moyens humains (formateur et sa qualification)", type: "long", requis: true },
-    { k: "moyens", l: "Moyens pédagogiques et techniques (un par ligne)", type: "long", requis: true },
+    { k: "domaine", l: "Le formateur est qualifié en…", requis: true, aide: "Ex. : hygiène et désinfection des locaux." },
+    { k: "secteur", l: "Secteur d'activité de la société", requis: true, aide: "Ex. : la restauration. Sert à adapter les études de cas." },
+    { k: "contenu", l: "Programme écrit, si vous n'avez pas de PDF", type: "long", aide: "Le programme rangé avec la formation est ajouté tout seul. Ne remplissez ce champ que s'il n'y en a pas." },
   ] },
   { titre: "Le financement", champs: [
     { k: "tarif", l: "Tarif de l'heure par salarié (€ HT)", type: "nombre", requis: (d) => !d.forfait, aide: "Total = tarif x heures x nombre de salariés." },
     { k: "forfait", l: "Ou prix total au forfait (€ HT)", type: "nombre", aide: "Si vous le remplissez, il remplace le calcul." },
     { k: "frais", l: "Frais annexes : repas, transport, hôtel (€)", type: "nombre" },
     { k: "acompte", l: "Acompte versé par la société (€)", type: "nombre" },
-    { k: "dedit", l: "Dédit : nombre de jours francs avant le début", type: "nombre", requis: true, aide: "Vos conventions acceptées prévoient 7, 14 ou 30 jours." },
+    { k: "dedit", l: "Dédit : nombre de jours francs avant le début", type: "nombre", requis: true, aide: "Votre modèle prévoit 7 jours." },
     { k: "subrogation", l: "Subrogation : l'OPCO paie directement l'organisme", type: "ouinon", requis: true, aide: "Seulement si l'OPCO l'accepte pour cette demande." },
-    { k: "mention_tva", l: "Mention de TVA", options: MENTIONS_TVA, requis: true, aide: "La même que sur vos factures. À confirmer avec le comptable." },
+    { k: "mention_tva", l: "Mention de TVA", options: MENTIONS_TVA, requis: true, aide: "Celle de votre modèle. Elle doit être la même sur vos factures." },
   ] },
 ];
 
@@ -103,12 +109,20 @@ export const BLOCS_SALARIE: Bloc[] = [
   ] },
 ];
 
-/** Valeurs proposées pour une nouvelle demande ; tout reste modifiable. */
+/** Valeurs proposées pour une nouvelle demande, d'après les modèles ; tout reste modifiable. */
 export const DEMANDE_DEFAUT: Donnees = {
-  objectif: "adaptation", horaires: "de 9 h à 12 h 30 et de 13 h 30 à 17 h", modalite: "presentiel", lieu: "centre", type: "intra", certifiante: "non", tarif: "25", mention_tva: "293b", dedit: "30",
-  moyens_humains: "Un formateur qualifié dans le domaine, désigné par l'organisme. En cas de question pédagogique, il répond immédiatement au besoin du stagiaire.",
-  moyens: "Apport théorique du formateur\nRéflexion collective, études de cas et mises en situation\nQCM en entrée et en sortie de formation\nRessources pédagogiques PDF fournies au stagiaire en entrée de formation\nRessources en format papier et PDF, ordinateur et support de projection",
+  objectif: "adaptation", matin_debut: "09:00", matin_fin: "12:00", aprem_debut: "13:00", aprem_fin: "17:00", modalite: "presentiel", lieu: "centre", type: "intra", certifiante: "non", tarif: "25", mention_tva: "261", dedit: "7",
 };
+
+/** Fiche d'une formation du catalogue : ce qui est repris dans chaque demande. */
+export const BLOCS_FORMATION: Bloc[] = [{ titre: "La formation", champs: [
+  { k: "intitule", l: "Intitulé exact", requis: true },
+  { k: "heures", l: "Durée en heures", type: "nombre" },
+  { k: "domaine", l: "Le formateur est qualifié en…" },
+  { k: "objectif_pro", l: "Ce que le salarié saura faire à la fin", type: "long" },
+  { k: "objectifs", l: "Objectifs pédagogiques (un par ligne)", type: "long" },
+  { k: "contenu", l: "Programme écrit, si vous n'avez pas de PDF", type: "long" },
+] }];
 
 export type Portail = {
   /** jours conseillés entre le dépôt et le premier jour */

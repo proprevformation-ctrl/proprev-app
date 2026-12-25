@@ -3,21 +3,63 @@ import type { Donnees } from "@/data/alternance";
 import { nombre } from "../alternance/calculs";
 import { erreursBlocs, manquesBlocs } from "../alternance/controles";
 import type { Verdict } from "../controles";
-import { ajouterJours } from "../dates";
+import { ajouterJours, joursFeries } from "../dates";
 
 export type Salarie = { id: string; donnees: Donnees };
 /** `convention` : à régler avant de créer la convention. `depot` : à régler avant de déposer. */
 export type Controle = Verdict & { pour: "convention" | "depot" };
 
 /** Champs de la société et de la formation sans lesquels la convention serait fausse. */
-const POUR_CONVENTION = new Set(["denomination", "siret", "voie", "cp", "commune", "signataire_nom", "signataire_qualite", "intitule", "objectif", "debut", "fin", "horaires", "heures", "modalite", "distance", "lieu", "lieu_adresse", "type", "certification", "objectif_pro", "objectifs", "moyens_humains", "moyens", "tarif", "dedit", "subrogation", "mention_tva"]);
+const POUR_CONVENTION = new Set(["denomination", "siret", "voie", "cp", "commune", "signataire_nom", "signataire_qualite", "intitule", "objectif", "debut", "fin", "matin_debut", "matin_fin", "aprem_debut", "aprem_fin", "heures", "modalite", "distance", "lieu", "lieu_adresse", "type", "certification", "objectif_pro", "objectifs", "domaine", "secteur", "tarif", "dedit", "subrogation", "mention_tva"]);
 const NOM = new Set(["nom", "prenom", "sexe"]);
 const garder = (blocs: typeof BLOCS_DEMANDE, k: Set<string>, dedans: boolean) => blocs.map((b) => ({ ...b, champs: b.champs.filter((c) => k.has(c.k) === dedans) }));
 
 export const nomSalarie = (s: Donnees) => [s.prenom, s.nom_usage || s.nom].filter(Boolean).join(" ") || "Salarié à préciser";
+/** Nom comme dans les modèles : « NOM Prénom ». */
+export const nomModele = (s: Donnees) => `${(s.nom_usage || s.nom).toUpperCase()} ${s.prenom}`;
+export const civilite = (s: Donnees) => (s.sexe === "F" ? "Madame" : "Monsieur");
 export const adresseSociete = (d: Donnees) => [d.voie, [d.cp, d.commune].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 export const lieu = (d: Donnees) => ({ centre: CENTRE, societe: adresseSociete(d), autre: d.lieu_adresse ?? "", distance: "À distance" })[d.lieu] ?? "";
-export const jours = (d: Donnees) => { const h = nombre(d.heures); return h ? Math.ceil(h / 7) : null; };
+
+// ---------- Jours et demi-journées ----------
+export type Demi = { date: string; debut: string; fin: string };
+const minutes = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+const heure = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** « 09:00 » devient « 09h », « 13:30 » devient « 13h30 ». */
+export const heureFr = (h: string) => h.slice(0, 5).replace(":", "h").replace(/h00$/, "h");
+export const dureeMinutes = (s: Pick<Demi, "debut" | "fin">) => minutes(s.fin) - minutes(s.debut);
+const demis = (d: Donnees) => [[d.matin_debut, d.matin_fin], [d.aprem_debut, d.aprem_fin]].filter(([a, b]) => a && b && a < b).map(([debut, fin]) => ({ debut, fin }));
+export const horaires = (d: Donnees) => demis(d).map((x) => `de ${heureFr(x.debut)} à ${heureFr(x.fin)}`).join(" et ");
+/** Dates écrites en toutes lettres (jj/mm/aaaa), dans l'ordre et sans double. */
+const datesEcrites = (t = "") => [...new Set([...t.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)].map(([, j, m, a]) => `${a}-${m.padStart(2, "0")}-${j.padStart(2, "0")}`))].filter((x) => dateValide(x)).sort();
+const dateValide = (iso: string) => { const t = Date.parse(iso + "T00:00:00Z"); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === iso; };
+/** Nombre de jours de formation, d'après la durée et les horaires. */
+export function jours(d: Donnees) {
+  const h = nombre(d.heures), parJour = demis(d).reduce((t, x) => t + dureeMinutes(x), 0) / 60;
+  return h ? Math.ceil(h / (parJour || 7)) : null;
+}
+/** Jours de formation : ceux qui sont écrits, sinon tous les jours de la période, sinon ses jours ouvrés. Null si on ne peut pas trancher. */
+export function joursFormation(d: Donnees): string[] | null {
+  const n = jours(d);
+  if (!n || !d.debut || !d.fin || d.fin < d.debut) return null;
+  if (d.dates) { const l = datesEcrites(d.dates); return l.length === n && l[0] === d.debut && l.at(-1) === d.fin ? l : null; }
+  const tous: string[] = [];
+  for (let j = d.debut; j <= d.fin && tous.length < 400; j = ajouterJours(j, 1)) tous.push(j);
+  if (tous.length === n) return tous;
+  const ouvres = tous.filter((j) => ![0, 6].includes(new Date(j + "T00:00:00Z").getUTCDay()) && !joursFeries(Number(j.slice(0, 4))).includes(j));
+  return ouvres.length === n ? ouvres : null;
+}
+/** Demi-journées à émarger ; la dernière s'arrête quand la durée prévue est atteinte. */
+export function demiJournees(d: Donnees): Demi[] | null {
+  const l = joursFormation(d), ds = demis(d);
+  if (!l || !ds.length) return null;
+  let reste = Math.round(nombre(d.heures)! * 60);
+  return l.flatMap((date) => ds.flatMap((x) => {
+    const m = Math.min(dureeMinutes(x), reste);
+    reste -= m;
+    return m > 0 ? [{ date, debut: x.debut, fin: heure(minutes(x.debut) + m) }] : [];
+  }));
+}
 
 /** Prix de la demande : forfait saisi, sinon tarif x heures x salariés. */
 export function prix(d: Donnees, nb: number) {
@@ -29,7 +71,7 @@ export function prix(d: Donnees, nb: number) {
 const court = (l: string[]) => l.slice(0, 6).join(", ") + (l.length > 6 ? "…" : "") + ".";
 
 /** Contrôles avant la convention et avant le dépôt, d'après la procédure PDC. */
-export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganisme: string[], jour: string): Controle[] {
+export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganisme: string[], jour: string, programme: boolean): Controle[] {
   const v: Controle[] = [];
   const non = (faux: unknown, pour: Controle["pour"], titre: string, detail: string, niveau: Verdict["niveau"] = "bloquant") => { if (faux) v.push({ pour, niveau, titre, detail }); };
   const m1 = manquesBlocs(garder(BLOCS_DEMANDE, POUR_CONVENTION, true), d), m2 = manquesBlocs(garder(BLOCS_DEMANDE, POUR_CONVENTION, false), d);
@@ -58,12 +100,18 @@ export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganis
   if (d.debut && d.fin) {
     non(d.fin < d.debut, "convention", "Dates de la formation", "Le dernier jour doit être après le premier.");
     const calendaires = Math.round((Date.parse(d.fin) - Date.parse(d.debut)) / 864e5) + 1;
-    non(n && d.fin >= d.debut && n > calendaires, "convention", "Durée et dates ne vont pas ensemble", `${d.heures} h font ${n} jours de 7 h, mais les dates n'en couvrent que ${calendaires}.`);
-    if (n) non(calendaires > n && !d.dates, "convention", "Dates à préciser", `La période dure ${calendaires} jours pour ${n} jour${n > 1 ? "s" : ""} de formation. Si les jours ne se suivent pas, écrivez les dates exactes.`, "attention");
+    if (n && d.fin >= d.debut) {
+      if (n > calendaires) non(true, "convention", "Durée et dates ne vont pas ensemble", `${d.heures} h font ${n} jours avec ces horaires, mais les dates n'en couvrent que ${calendaires}.`);
+      else non(!joursFormation(d), "convention", "Dates exactes à écrire", `${d.heures} h font ${n} jour${n > 1 ? "s" : ""} avec ces horaires. Écrivez les ${n} dates dans « Dates exactes » : la première et la dernière doivent être celles de la période.`);
+    }
     non(d.debut <= jour, "depot", "Formation déjà commencée", "La demande doit être déposée avant le premier jour. Choisissez d'autres dates.");
     const delai = portail?.delai ?? 15;
     non(d.debut > jour && ajouterJours(jour, delai) > d.debut, "depot", "Dates trop proches", `Déposez au moins ${delai} jours avant le début. ${portail?.delaiNote ?? ""}`.trim(), "attention");
   }
+  for (const [a, b, t] of [[d.matin_debut, d.matin_fin, "matin"], [d.aprem_debut, d.aprem_fin, "après-midi"]]) non(a && b && b <= a, "convention", "Horaires", `La fin doit être après le début (${t}).`);
+  non(d.matin_fin && d.aprem_debut && d.aprem_debut < d.matin_fin, "convention", "Horaires", "L'après-midi commence avant la fin du matin.");
+  non(!programme && !d.contenu, "convention", "Programme de la formation manquant", "La convention l'annonce en annexe 1. Ajoutez le PDF ci-dessous : il servira aussi pour les prochaines demandes.", "attention");
+  non(!programme && !d.contenu, "depot", "Programme de la formation manquant", "Chaque OPCO le demande avec la convention.");
   non((nombre(d.distance) ?? 0) > (heures ?? Infinity), "convention", "Heures à distance", "Elles dépassent la durée totale.");
   non((d.modalite === "presentiel" && nombre(d.distance)) || (d.modalite === "presentiel" && d.lieu === "distance") || (d.modalite === "distance" && d.lieu && d.lieu !== "distance"), "convention", "Modalité et lieu ne vont pas ensemble", "Vérifiez la modalité, le lieu et les heures à distance.");
 
