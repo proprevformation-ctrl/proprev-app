@@ -4,19 +4,24 @@ import { envoyerMail } from "./mail";
 import { empreinte, lienSignature } from "./signature";
 import { supabaseAdmin } from "./supabase/admin";
 import type { Zone } from "./pdfTexte";
+import { archiverSigne } from "./qualiopi/archive";
 
-export type Signataire = { nom: string; email: string; zone: Zone | Zone[] };
+export type Signataire = { nom: string; email: string; zone: Zone | Zone[] | null };
 type Ligne = { id: string; jeton: string; titre: string; signataire_nom: string; signataire_email: string };
 
-const inviter = (s: Ligne) => envoyerMail({
+export const inviter = (s: Ligne, relance = false) => envoyerMail({
   a: s.signataire_email,
-  sujet: `Document à signer : ${s.titre}`,
+  sujet: `${relance ? "Rappel : d" : "D"}ocument à signer : ${s.titre}`,
   texte: `Bonjour ${s.signataire_nom},\n\nProprev Formation vous invite à signer le document « ${s.titre} ».\n\nOuvrez ce lien personnel pour le lire et le signer (valable 30 jours) :\n${lienSignature(s.jeton)}\n\nCe lien vous est propre : ne le transférez pas.\n\nBien cordialement,\nL'équipe Proprev Formation`,
 });
 
 /** Fait signer un PDF par plusieurs personnes, l'une après l'autre. Renvoie le problème d'envoi du premier mail, s'il y en a un. */
-export async function lancerCircuit(o: { titre: string; octets: Uint8Array; signataires: Signataire[]; dossierId: string; par: string }) {
-  const admin = supabaseAdmin(), groupe = crypto.randomUUID(), chemin = `alternance/signatures/${groupe}/original.pdf`;
+export async function lancerCircuit(o: { titre: string; octets: Uint8Array; signataires: Signataire[]; dossierId: string | null; par: string | null }) {
+  return (await ouvrirCircuit({ ...o, dossier: "alternance", groupe: crypto.randomUUID() })).echec;
+}
+/** `sansMail` : la première personne est déjà devant son écran, on lui ouvre directement la page de signature. */
+export async function ouvrirCircuit(o: { titre: string; octets: Uint8Array; signataires: Signataire[]; dossierId: string | null; par: string | null; dossier: string; groupe: string; sansMail?: boolean }) {
+  const admin = supabaseAdmin(), groupe = o.groupe, chemin = `${o.dossier}/signatures/${groupe}/original.pdf`;
   const { error: e1 } = await admin.storage.from("documents").upload(chemin, o.octets, { contentType: "application/pdf" });
   if (e1) throw new Error(e1.message);
   const { data, error } = await admin.from("signatures").insert(o.signataires.map((s, i) => ({
@@ -24,7 +29,9 @@ export async function lancerCircuit(o: { titre: string; octets: Uint8Array; sign
     groupe, ordre: i + 1, statut: i ? "a_venir" : "en_attente", confidentiel: true, dossier_id: o.dossierId, created_by: o.par,
   }))).select("id, jeton, titre, signataire_nom, signataire_email, ordre");
   if (error) throw new Error(error.message);
-  try { await inviter(data.find((s) => s.ordre === 1)!); return null; } catch (e) { return (e as Error).message; }
+  const premier = data.find((s) => s.ordre === 1)!;
+  if (o.sansMail) return { jeton: premier.jeton as string, echec: null };
+  try { await inviter(premier); return { jeton: premier.jeton as string, echec: null }; } catch (e) { return { jeton: premier.jeton as string, echec: (e as Error).message }; }
 }
 
 /** Après une signature : ouvre le document signé au suivant. Renvoie false s'il n'y a plus personne. */
@@ -46,7 +53,9 @@ export async function finirCircuit(admin: SupabaseClient, groupe: string, signe:
   const { data } = await admin.from("signatures").select("titre, statut, signataire_nom, signataire_email, dossier_id, created_by").eq("groupe", groupe).order("ordre");
   if (!data?.length || data.some((s) => s.statut !== "signe")) return; // circuit annulé entre-temps
   const { titre, dossier_id, created_by } = data[0];
-  await admin.from("taches").insert({ titre: `Signé par toutes les parties : ${titre}`, dossier_id, responsable: created_by });
+  // un document Qualiopi se range tout seul dans ses archives : pas de tâche
+  const qualiopi = await archiverSigne(admin, groupe, signe).catch((e: Error) => { console.error("Archivage :", e.message); return true; }); // repris par la tâche d'envoi des mails
+  if (!qualiopi) await admin.from("taches").insert({ titre: `Signé par toutes les parties : ${titre}`, dossier_id, responsable: created_by });
   const piece = { nom: `${titre.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 80) || "document"} - signé.pdf`, contenu: Buffer.from(signe), type: "application/pdf" };
   const envois = await Promise.allSettled(data.map((s) => envoyerMail({
     a: s.signataire_email, sujet: `Document signé : ${titre}`,
