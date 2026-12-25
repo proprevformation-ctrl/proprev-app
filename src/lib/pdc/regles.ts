@@ -29,7 +29,8 @@ const heure = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${S
 export const heureFr = (h: string) => h.slice(0, 5).replace(":", "h").replace(/h00$/, "h");
 export const dureeMinutes = (s: Pick<Demi, "debut" | "fin">) => minutes(s.fin) - minutes(s.debut);
 const demis = (d: Donnees) => [[d.matin_debut, d.matin_fin], [d.aprem_debut, d.aprem_fin]].filter(([a, b]) => a && b && a < b).map(([debut, fin]) => ({ debut, fin }));
-export const horaires = (d: Donnees) => demis(d).map((x) => `de ${heureFr(x.debut)} à ${heureFr(x.fin)}`).join(" et ");
+/** `long` : « 09h00 » comme sur les conventions acceptées, au lieu de « 09h ». */
+export const horaires = (d: Donnees, long = false) => demis(d).map((x) => { const f = (h: string) => (long ? h.replace(":", "h") : heureFr(h)); return `de ${f(x.debut)} à ${f(x.fin)}`; }).join(" et ");
 /** Dates écrites en toutes lettres (jj/mm/aaaa), dans l'ordre et sans double. */
 const datesEcrites = (t = "") => [...new Set([...t.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)].map(([, j, m, a]) => `${a}-${m.padStart(2, "0")}-${j.padStart(2, "0")}`))].filter((x) => dateValide(x)).sort();
 const dateValide = (iso: string) => { const t = Date.parse(iso + "T00:00:00Z"); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === iso; };
@@ -68,25 +69,25 @@ export function prix(d: Donnees, nb: number) {
   return pedagogique ? { pedagogique, frais, total: pedagogique + frais, forfait: !!forfait } : null;
 }
 
-const court = (l: string[]) => l.slice(0, 6).join(", ") + (l.length > 6 ? "…" : "") + ".";
+const liste = (l: string[]) => l.join(", ") + ".";
 
 /** Contrôles avant la convention et avant le dépôt, d'après la procédure PDC. */
 export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganisme: string[], jour: string, programme: boolean): Controle[] {
   const v: Controle[] = [];
   const non = (faux: unknown, pour: Controle["pour"], titre: string, detail: string, niveau: Verdict["niveau"] = "bloquant") => { if (faux) v.push({ pour, niveau, titre, detail }); };
   const m1 = manquesBlocs(garder(BLOCS_DEMANDE, POUR_CONVENTION, true), d), m2 = manquesBlocs(garder(BLOCS_DEMANDE, POUR_CONVENTION, false), d);
-  non(m1.length, "convention", "Société et formation à compléter", court(m1));
-  non(m2.length, "depot", "Société et formation à compléter", court(m2));
+  non(m1.length, "convention", "Société et formation à compléter", liste(m1));
+  non(m2.length, "depot", "Société et formation à compléter", liste(m2));
   for (const t of erreursBlocs(BLOCS_DEMANDE, d)) non(true, "convention", "Société et formation", t);
-  non(manquesOrganisme.length, "convention", "Fiche de l'organisme à compléter", court(manquesOrganisme));
+  non(manquesOrganisme.length, "convention", "Fiche de l'organisme à compléter", liste(manquesOrganisme));
 
   non(!salaries.length, "convention", "Aucun salarié", "Ajoutez au moins un salarié à former.");
   const nirs = new Map<string, string>();
   for (const { donnees } of salaries) {
     const s = { ...donnees, opco: d.opco ?? "" }, nom = nomSalarie(s);
     const n1 = manquesBlocs(garder(BLOCS_SALARIE, NOM, true), s), n2 = manquesBlocs(garder(BLOCS_SALARIE, NOM, false), s);
-    non(n1.length, "convention", nom, `À compléter : ${court(n1)}`);
-    non(n2.length, "depot", nom, `À compléter : ${court(n2)}`);
+    non(n1.length, "convention", nom, `À compléter : ${liste(n1)}`);
+    non(n2.length, "depot", nom, `À compléter : ${liste(n2)}`);
     for (const t of erreursBlocs(BLOCS_SALARIE, s)) non(true, "depot", nom, t);
     const nir = donnees.nir?.replace(/\W/g, "").slice(0, 13);
     if (nir) { non(nirs.has(nir), "depot", nom, `Même numéro de sécurité sociale que ${nirs.get(nir)}.`); nirs.set(nir, nom); }

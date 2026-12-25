@@ -11,7 +11,7 @@ const NOMS: Record<string, string> = { convention: "Convention", emargement: "Em
 const refus = (t: string, status = 400) => new Response(t, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
 /** Documents d'une demande PDC en PDF, sur les modèles PROPREV : convention, émargement, certificats de réalisation, attestations. */
-export async function GET(_: Request, ctx: RouteContext<"/dossiers/pdc/[id]/document/[nom]">) {
+export async function GET(req: Request, ctx: RouteContext<"/dossiers/pdc/[id]/document/[nom]">) {
   const m = await moi();
   if (!peutEcrire(m.role, "tout")) return refus("Réservé à la direction et à la gestion.", 403);
   const { id, nom } = await ctx.params, sb = await supabaseServeur();
@@ -31,5 +31,5 @@ export async function GET(_: Request, ctx: RouteContext<"/dossiers/pdc/[id]/docu
     octets = (await (nom === "certificats" ? certificatsPdc : attestationsPdc)(d, formes, organisme)).octets;
   }
   const fichier = `${NOMS[nom]} ${d.denomination} ${d.debut}`.normalize("NFD").replace(/[^\w -]/g, "").replace(/\s+/g, "_");
-  return new Response(Buffer.from(octets), { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${fichier}.pdf"`, "cache-control": "private, no-store" } });
+  return new Response(Buffer.from(octets), { headers: { "content-type": "application/pdf", "content-disposition": `${new URL(req.url).searchParams.has("telecharger") ? "attachment" : "inline"}; filename="${fichier}.pdf"`, "cache-control": "private, no-store" } });
 }

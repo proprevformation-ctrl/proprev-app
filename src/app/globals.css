@@ -80,6 +80,11 @@ textarea { resize: vertical; min-height: 110px; }
 .bouton.principal { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .bouton.petit { padding: 3px 10px; font-size: .84rem; }
 .bouton.danger { color: var(--crit); }
+.form .faute { color: var(--crit); font-weight: 600; }
+.form [aria-invalid] { border-color: var(--crit); }
+.question { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+div.question { display: grid; gap: 10px; }
+.message.erreur a { color: inherit; }
 .message { padding: 10px 12px; border-radius: 6px; font-size: .92rem; }
 .message.ok { background: var(--ok-soft); color: var(--ok); }
 .message.erreur { background: var(--crit-soft); color: var(--crit); }

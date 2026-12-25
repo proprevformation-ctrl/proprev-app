@@ -8,7 +8,7 @@ import type { Salarie } from "./regles";
 /** Fin de formation d'un salarié : heures suivies, résultat, date des documents. */
 export type Fin = { heures: number; resultat: string; le: string };
 export type Demande = {
-  id: string; dossier_id: string; donnees: Donnees; updated_at: string;
+  id: string; dossier_id: string; donnees: Donnees; created_at: string; updated_at: string;
   dossiers: { id: string; statut: string; financeur: string | null; numero_financeur: string | null; date_depot: string | null; entreprise_id: string | null; session_id: string | null; formations: { id: string; intitule: string; programme: string | null; programme_nom: string | null } | null; organismes: (Organisme & { qualiopi: string | null }) | null };
   salaries_pdc: (Salarie & { fin: Fin | null; apprenant_id: string; created_at: string; updated_at: string })[];
 };
