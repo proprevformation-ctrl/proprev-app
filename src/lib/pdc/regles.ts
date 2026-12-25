@@ -121,8 +121,8 @@ export function controlerDemande(d: Donnees, salaries: Salarie[], manquesOrganis
   }
   for (const [a, b, t] of [[d.matin_debut, d.matin_fin, "matin"], [d.aprem_debut, d.aprem_fin, "après-midi"]]) non(a && b && b <= a, "convention", "Horaires", `La fin doit être après le début (${t}).`);
   non(d.matin_fin && d.aprem_debut && d.aprem_debut < d.matin_fin, "convention", "Horaires", "L'après-midi commence avant la fin du matin.");
-  non(!direct && !programme && !d.contenu, "convention", "Programme de la formation manquant", "La convention l'annonce en annexe 1. Ajoutez le PDF ci-dessous : il servira aussi pour les prochaines demandes.", "attention");
-  non(!programme && !d.contenu, direct ? "convention" : "depot", "Programme de la formation manquant", direct ? "Il doit être joint au document à signer." : "Chaque OPCO le demande avec la convention.");
+  // il part avec le document à signer, jamais après (consigne de la direction)
+  non(!programme && !d.contenu, "convention", "Programme de la formation manquant", "Il part avec le document à signer. Ajoutez le PDF une fois : il servira aussi pour les prochaines demandes.");
   non((nombre(d.distance) ?? 0) > (heures ?? Infinity), "convention", "Heures à distance", "Elles dépassent la durée totale.");
   non((d.modalite === "presentiel" && nombre(d.distance)) || (d.modalite === "presentiel" && d.lieu === "distance") || (d.modalite === "distance" && d.lieu && d.lieu !== "distance"), "convention", "Modalité et lieu ne vont pas ensemble", "Vérifiez la modalité, le lieu et les heures à distance.");
 

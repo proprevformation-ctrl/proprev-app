@@ -1,5 +1,6 @@
 import type { Donnees } from "@/data/alternance";
 import { client } from "@/data/pdc";
+import { MODELES } from "@/data/qualiopi";
 import { circuitAccord, circuits, signe } from "../alternance/dossier";
 import { ajouterJours } from "../dates";
 import { dateFr } from "../format";
@@ -88,7 +89,7 @@ export function etapes(f: Faits): Etape[] {
   else if (accord) { const a = attenteSignature(f, accord); mettre("accord", nom, a.etat, a.detail, `${fiche}#convention`); }
   else if (f.bloquants.length) mettre("accord", nom, "action", `À compléter avant l'envoi : ${f.bloquants[0]}${f.bloquants.length > 1 ? ` (et ${f.bloquants.length - 1} autre${f.bloquants.length > 2 ? "s" : ""})` : ""}`, `${fiche}#convention`);
   else if (envoi(f, "accord")) mettre("accord", nom, "action", "La signature a été annulée ou interrompue. Relisez, puis reprenez l'enchaînement.", `${fiche}#convention`);
-  else mettre("accord", nom, "cours", "Prêt à partir en signature.", `${fiche}#convention`);
+  else mettre("accord", nom, "cours", "Prêt à partir en signature, avec le programme.", `${fiche}#convention`);
 
   // 2. OPCO : le dépôt et la réponse passent par son portail
   if (type === "opco") {
@@ -102,10 +103,11 @@ export function etapes(f: Faits): Etape[] {
   // 3. Convocation et documents d'avant formation
   const miens = f.docs.filter((y) => y.donnees.suite === x.dossier_id), panne = miens.filter((y) => y.erreur && y.statut !== "annule"), convocations = miens.filter((y) => y.modele === "convocation");
   const qualiopi = `/qualiopi${session ? `?session=${session.id}` : ""}`;
-  if (!accordOk(f)) mettre("avant", "Convocation", "attente", type === "opco" ? "Après l'accord de l'OPCO." : `Après la signature du ${type === "particulier" ? "contrat" : "document"}.`);
+  const prevue = d.debut ? ajouterJours(d.debut, MODELES.convocation.parcours!.jours) : null;
+  if (!accordOk(f)) mettre("avant", "Convocation", "attente", `Après ${type === "opco" ? "l'accord de l'OPCO" : `la signature ${type === "particulier" ? "du contrat" : "de la convention"}`}${prevue && prevue > jour ? `, le ${dateFr(prevue)}` : ""}.`);
   else if (panne.length) mettre("avant", "Convocation", "action", `${pluriel(panne.length, "document")} à corriger : ${panne[0].erreur}`, qualiopi);
-  else if (convocations.length && convocations.every((y) => y.statut === "archive")) mettre("avant", "Convocation", "fait", "Envoyée avec le programme.", qualiopi);
-  else if (convocations.length) mettre("avant", "Convocation", "cours", `Part le ${dateFr(convocations.find((y) => y.statut !== "archive")!.envoyer_le)}, avec le programme.`, qualiopi);
+  else if (convocations.length && convocations.every((y) => y.statut === "archive")) mettre("avant", "Convocation", "fait", "Envoyée.", qualiopi);
+  else if (convocations.length) mettre("avant", "Convocation", "cours", `Part le ${dateFr(convocations.find((y) => y.statut !== "archive")!.envoyer_le)}.`, qualiopi);
   else if (session && terminee(f)) mettre("avant", "Convocation", "fait", "Formation déjà passée.", qualiopi);
   else if (f.reglages.length) mettre("avant", "Convocation", "action", `À remplir une seule fois dans les réglages : ${f.reglages.join(", ")}.`, "/qualiopi/reglages");
   else if (!session && !f.suite?.formateur_id && !f.suite?.session_id) mettre("avant", "Convocation", "action", "Choisissez le formateur pour préparer la session.", `${fiche}#emargement`);

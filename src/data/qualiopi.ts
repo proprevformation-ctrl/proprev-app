@@ -146,7 +146,7 @@ export const MODELES: Record<string, Modele> = {
     ],
   },
   convocation: {
-    nom: "Convocation à l'entrée en formation", indicateurs: [9], famille: "Avant la formation", quand: "10 jours avant le début", pour: "apprenant", remise: ["apprenant", "entreprise"], parcours: { base: "debut", jours: -10 },
+    nom: "Convocation à l'entrée en formation", indicateurs: [9], famille: "Avant la formation", quand: "Après la signature, 7 jours avant le début", pour: "apprenant", remise: ["apprenant", "entreprise"], parcours: { base: "debut", jours: -7 },
     sections: [
       { titre: "", blocs: [{ info: [["Pour", "{apprenant}"], ["Employeur", "{entreprise}"]] }, { p: "Madame, Monsieur, nous avons le plaisir de vous convoquer à l'entrée en formation « {formation} »." }] },
       { titre: "Votre premier jour", blocs: [{ info: [["Date", "{debut}"], ["Horaires", "{horaires}"], ["Lieu", "{lieu}"], ["Accès", "{acces}"], ["À apporter", "une pièce d'identité et de quoi prendre des notes"]] }] },
@@ -178,7 +178,7 @@ export const MODELES: Record<string, Modele> = {
     ],
   },
   positionnement_court: {
-    nom: "Positionnement avant la formation", indicateurs: [8, 10], famille: "Avant la formation", quand: "2 jours avant le début, pour une formation sans blocs de compétences", pour: "apprenant", minutes: 5, parcours: { base: "debut", jours: -2 },
+    nom: "Positionnement à l'entrée en formation", indicateurs: [8, 10], famille: "Pendant la formation", quand: "Le premier jour, pour une formation sans blocs de compétences", pour: "apprenant", minutes: 5, parcours: { base: "debut", jours: 0 },
     sections: [
       { titre: "", blocs: [POUR_APPRENANT, { p: "Ce n'est pas un examen. Vos réponses servent au formateur à adapter la formation. 1 = je n'ai jamais fait, 2 = je l'ai déjà vu faire, 3 = je l'ai déjà fait avec de l'aide, 4 = je le fais seul." }] },
       { titre: "Où en êtes-vous ?", role: "apprenant", blocs: [{ grille: "auto", l: "Objectifs de la formation", options: NOTE, lignes: "objectifs" }, ouvert("attentes", "Ce que vous attendez de cette formation", true), ouvert("besoins", "Un besoin particulier (accès, supports, rythme) ? Dites-le ici, ou contactez le référent handicap")] },
