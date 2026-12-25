@@ -2,7 +2,7 @@ import Link from "next/link";
 import FormEtat from "@/components/FormEtat";
 import { client } from "@/data/pdc";
 import { dateFr, dateHeureFr, euros } from "@/lib/format";
-import { aFacturer, depotPortail, envoi, envoisFin, etapes, factureManuelle, facturesFaites, finSignee, terminee, type Etape, type Faits } from "@/lib/suite/etapes";
+import { aFacturer, avantDebut, depotPortail, envoi, envoisAvant, envoisFin, estReglement, etapes, factureManuelle, facturesFaites, finSignee, terminee, type Etape, type Faits } from "@/lib/suite/etapes";
 import * as agir from "@/app/(cockpit)/automatique/actions";
 
 const ETATS: Record<Etape["etat"], [string, string]> = { fait: ["✓ fait", "ok"], cours: ["en cours", "info"], action: ["à faire", "warn"], attente: ["plus tard", ""] };
@@ -30,10 +30,21 @@ function ChoixFacture({ f }: { f: Faits }) {
   </>;
 }
 
+function ChoixPieces({ f, pieces }: { f: Faits; pieces: Choix["pieces"] }) {
+  const choisis = f.suite?.joints;
+  return (
+    <fieldset className="form bloc plein"><legend>À remettre aux stagiaires, avec le programme puis avec la convocation</legend>
+      <input type="hidden" name="choix_joints" value="oui" />
+      {pieces.map((y) => <label key={y.id} className="coche plein"><input type="checkbox" name="joints" value={y.id} defaultChecked={choisis ? choisis.includes(y.id) : estReglement(y.titre)} /> {y.titre}</label>)}
+      {!pieces.some((y) => estReglement(y.titre)) && <p className="message alerte plein">La loi demande de remettre le règlement intérieur avant l&apos;inscription. Rangez-le une fois dans <Link href="/qualiopi/archives">Documents Qualiopi, Archives</Link> : il sera proposé ici.</p>}
+    </fieldset>
+  );
+}
+
 export default function SuiteAuto({ f, choix }: { f: Faits; choix: Choix }) {
   const { x, suite } = f, id = x.dossier_id, d = x.donnees, liste = etapes(f), aFaire = liste.filter((e) => e.etat === "action"), particulier = client(d) === "particulier";
   const propositions = finSignee(f) ? aFacturer(f) : [], faites = facturesFaites(f).filter((y) => y.cle), envois = f.envois.filter((e) => e.cle !== "accord" && !e.cle.startsWith("seance:"));
-  const sansMail = finSignee(f) ? envoisFin(f).filter((e) => !e.email && envoi(f, e.cle)?.statut !== "fait") : [];
+  const sansMail = [...(suite && avantDebut(f) ? envoisAvant(f) : []), ...(finSignee(f) ? envoisFin(f) : [])].filter((e) => !e.email && envoi(f, e.cle)?.statut !== "fait");
   return (
     <section className="panneau" id="automatique">
       <h2>Automatique {suite && <span className={"pastille " + (suite.terminee_le ? "ok" : suite.actif ? "info" : "warn")}>{suite.terminee_le ? "terminé" : suite.actif ? "en marche" : "en pause"}</span>}</h2>
@@ -52,10 +63,7 @@ export default function SuiteAuto({ f, choix }: { f: Faits; choix: Choix }) {
             <label>Son e-mail<input name="formateur_email" type="email" maxLength={200} placeholder="Facultatif" /></label>
           </>}
           <ChoixFacture f={f} />
-          <fieldset className="form bloc plein"><legend>Joint à la convocation</legend>
-            {choix.pieces.length ? choix.pieces.map((y) => <label key={y.id} className="coche plein"><input type="checkbox" name="joints" value={y.id} defaultChecked={/r[eè]glement int/i.test(y.titre)} /> {y.titre}</label>)
-              : <p className="discret plein">Le règlement intérieur doit être remis avant la formation. Rangez-le une fois dans <Link href="/qualiopi/archives">Documents Qualiopi, Archives</Link> : il sera proposé ici.</p>}
-          </fieldset>
+          <ChoixPieces f={f} pieces={choix.pieces} />
         </FormEtat>
       </div>}
 
@@ -88,19 +96,19 @@ export default function SuiteAuto({ f, choix }: { f: Faits; choix: Choix }) {
       </div>
 
       <div id="envois">
-        {sansMail.map((e) => <div key={e.cle} style={{ marginTop: 12 }}><p>{e.nom} n&apos;a pas d&apos;e-mail. Imprimez sa page de l&apos;attestation et du certificat (rubrique « Fin de formation »), puis remettez-les.</p><FormEtat action={agir.noterFait.bind(null, id, e.cle)} bouton={`Remis à ${e.nom}`} /></div>)}
+        {sansMail.map((e) => <div key={e.cle} style={{ marginTop: 12 }}><p>{e.nom} n&apos;a pas d&apos;e-mail. {e.cle.startsWith("avant:") ? "Imprimez le programme et le règlement intérieur, puis remettez-les avant le début." : "Imprimez sa page de l'attestation et du certificat (rubrique « Fin de formation »), puis remettez-les."}</p><FormEtat action={agir.noterFait.bind(null, id, e.cle)} bouton={`Remis à ${e.nom}`} /></div>)}
         {envois.length > 0 && <details className="post" style={{ marginTop: 14 }} open={envois.some((e) => e.statut === "erreur")}><summary><b>Preuves d&apos;envoi ({envois.length})</b></summary>
           <table><tbody>{envois.map((e) => (
             <tr key={e.id}><td>{e.sujet ?? "Envoi"}<br /><span className="discret">{[e.nom, e.destinataire].filter(Boolean).join(", ")}{e.pieces.length > 0 && ` · ${e.pieces.join(", ")}`}</span>{e.erreur && <><br /><span className="retard">{e.erreur}</span></>}</td>
               <td>{dateHeureFr(e.quand)}</td><td><span className={"pastille " + ENVOIS[e.statut][1]}>{ENVOIS[e.statut][0]}</span></td>
-              <td>{["erreur", "envoi"].includes(e.statut) && /^(fin|facture):/.test(e.cle) && <FormEtat action={agir.renvoyerMail.bind(null, id, e.cle)} bouton="Renvoyer" />}</td></tr>
+              <td>{["erreur", "envoi"].includes(e.statut) && /^(avant|fin|facture):/.test(e.cle) && <FormEtat action={agir.renvoyerMail.bind(null, id, e.cle)} bouton="Renvoyer" />}</td></tr>
           ))}</tbody></table>
         </details>}
       </div>
 
       {suite && !suite.terminee_le && <div className="barre" style={{ marginTop: 16 }}>
         {suite.actif ? <FormEtat action={agir.pause.bind(null, id)} bouton="Mettre en pause" className="" /> : <FormEtat action={agir.reprendre.bind(null, id)} bouton="Reprendre" principal className="" />}
-        <details className="post" style={{ flex: "1 1 320px" }}><summary><b>Réglages de ce dossier</b></summary><FormEtat action={agir.regler.bind(null, id)} bouton="Enregistrer" version={`${suite.facture} ${suite.financeur_email}`}><ChoixFacture f={f} /></FormEtat></details>
+        <details className="post" id="reglages" style={{ flex: "1 1 320px" }} open={liste.some((e) => e.lien === "#reglages" && e.etat === "action")}><summary><b>Réglages de ce dossier</b></summary><FormEtat action={agir.regler.bind(null, id)} bouton="Enregistrer" version={`${suite.facture} ${suite.financeur_email} ${suite.joints}`}><ChoixFacture f={f} /><ChoixPieces f={f} pieces={choix.pieces} /></FormEtat></details>
       </div>}
       {suite?.terminee_le && <p className="message ok" style={{ marginTop: 12 }}>Tout est fait depuis le {dateFr(suite.terminee_le.slice(0, 10))}. L&apos;enquête à 6 mois partira toute seule.</p>}
       {!suite && terminee(f) && <p className="discret" style={{ marginTop: 8 }}>La formation est déjà passée : l&apos;automatique reprend à la bonne étape.</p>}

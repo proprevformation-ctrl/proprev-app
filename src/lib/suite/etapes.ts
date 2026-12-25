@@ -16,14 +16,16 @@ import { nomSalarie } from "../pdc/regles";
 export type Suite = { dossier_id: string; actif: boolean; facture: "valider" | "auto"; formateur_id: string | null; session_id: string | null; joints: string[]; financeur_email: string | null; motif: string | null; erreur: string | null; verrou: string | null; passe_le: string | null; terminee_le: string | null; created_by: string | null };
 export type SignatureS = { id: string; titre: string; statut: string; groupe: string | null; ordre: number; signataire_nom: string; signataire_email: string; expire_le: string; signe_le: string | null; zone: unknown; fichier_signe: string | null };
 export type DocumentS = { id: string; modele: string | null; titre: string; statut: string; envoyer_le: string | null; erreur: string | null; apprenant_id: string | null; donnees: { stagiaires?: { id: string; nom: string }[]; suite?: string }; participants_qualiopi: { role: string; reponses: Donnees; recu_le: string | null }[] };
-export type EnvoiS = { id: string; cle: string; statut: "envoi" | "envoye" | "erreur" | "fait"; nom: string | null; destinataire: string | null; sujet: string | null; pieces: string[]; essais: number; erreur: string | null; quand: string };
+export type EnvoiS = { id: string; cle: string; statut: "envoi" | "envoye" | "erreur" | "fait"; nom: string | null; destinataire: string | null; sujet: string | null; texte: string | null; pieces: string[]; essais: number; erreur: string | null; quand: string };
 export type Faits = {
   suite: Suite | null; x: Demande; signatures: SignatureS[]; session: SessionPdc | null; memesDates: boolean; docs: DocumentS[]; envois: EnvoiS[]; factures: FactureDossier[];
   /** réglages de l'organisme repris dans la convocation, à remplir une seule fois */
-  reglages: string[]; bloquants: string[]; propositions: { liste: Proposition[]; manques: string[]; alertes: string[] }; representant: string; maintenant: { jour: string; minutes: number };
+  reglages: string[]; bloquants: string[]; propositions: { liste: Proposition[]; manques: string[]; alertes: string[] }; representant: string;
+  /** pièces jointes choisies pour les stagiaires (règlement intérieur, livret d'accueil) et nom du formateur prévu */
+  joints: { id: string; titre: string }[]; formateur: string | null; maintenant: { jour: string; minutes: number };
 };
 export type Etat = "fait" | "cours" | "action" | "attente";
-export type Etape = { cle: "accord" | "opco" | "avant" | "emargement" | "evaluation" | "documents" | "envois" | "facture"; titre: string; etat: Etat; detail: string; lien?: string };
+export type Etape = { cle: "accord" | "information" | "opco" | "avant" | "emargement" | "evaluation" | "documents" | "envois" | "facture"; titre: string; etat: Etat; detail: string; lien?: string };
 
 export const ACCORDES = ["accorde", "realise", "facture", "paye"];
 const minutes = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
@@ -53,6 +55,19 @@ const parti = (e?: EnvoiS) => e?.statut === "envoye" || e?.statut === "fait";
 /** Une panne au milieu d'un envoi : on ne sait pas s'il est parti, une personne vérifie. */
 const incertain = (e: EnvoiS) => e.statut === "envoi" && Date.now() - new Date(e.quand).getTime() > 15 * 6e4;
 export const emailStagiaire = (s: Demande["salaries_pdc"][number]) => s.donnees.courriel || null;
+
+export const estReglement = (titre: string) => /r[eè]glement.int[eé]rieur/i.test(titre);
+/**
+ * Information de chaque stagiaire avant son inscription définitive (article L.6353-8 du code du travail), le jour où le document part à signer.
+ * La clé suit le document : s'il est refait, avec d'autres dates par exemple, chacun reçoit la nouvelle version.
+ */
+export function envoisAvant(f: Faits): { cle: string; nom: string; email: string | null; apprenant: string }[] {
+  const accord = circuitAccord(f.signatures);
+  if ((!accord && f.x.dossiers.statut === "a_preparer") || accord?.some((s) => s.statut === "refuse") || arrete(f)) return [];
+  return f.x.salaries_pdc.map((s) => ({ cle: `avant:${accord?.[0].groupe?.slice(0, 8) ?? "hors"}:${s.apprenant_id}`, nom: nomSalarie(s.donnees), email: emailStagiaire(s) ?? (client(f.x.donnees) === "particulier" ? f.x.donnees.courriel || null : null), apprenant: s.apprenant_id }));
+}
+/** Une fois la formation commencée, l'information préalable n'a plus de sens : elle n'est jamais envoyée après coup. */
+export const avantDebut = (f: Faits) => !!f.x.donnees.debut && f.x.donnees.debut > f.maintenant.jour;
 
 /** Envois de fin de formation attendus : la société, chaque stagiaire, le financeur s'il a une adresse. */
 export function envoisFin(f: Faits): { cle: string; nom: string; email: string | null }[] {
@@ -91,7 +106,19 @@ export function etapes(f: Faits): Etape[] {
   else if (envoi(f, "accord")) mettre("accord", nom, "action", "La signature a été annulée ou interrompue. Relisez, puis reprenez l'enchaînement.", `${fiche}#convention`);
   else mettre("accord", nom, "cours", "Prêt à partir en signature, avec le programme.", `${fiche}#convention`);
 
-  // 2. OPCO : le dépôt et la réponse passent par son portail
+  // 2. Information des stagiaires : programme, formateur, horaires, évaluation, règlement intérieur
+  const info = envoisAvant(f), informes = info.filter((e) => parti(envoi(f, e.cle))), titreInfo = type === "particulier" ? "Information du stagiaire" : "Information des stagiaires";
+  const infoRates = info.filter((e) => { const y = envoi(f, e.cle); return y && ((y.statut === "erreur" && y.essais >= 5) || incertain(y)); }), infoSans = info.filter((e) => !e.email && !parti(envoi(f, e.cle)));
+  const convoque = f.docs.some((y) => y.modele === "convocation" && y.donnees.suite === x.dossier_id && y.statut === "archive");
+  if (info.length && !avantDebut(f)) mettre("information", titreInfo, "fait", informes.length === info.length ? "Programme et informations envoyés." : `${informes.length} sur ${info.length} : rien ne part une fois la formation commencée.`, "#envois");
+  else if (!info.length) mettre("information", titreInfo, "attente", `Le programme part le même jour que ${type === "particulier" ? "le contrat" : "la convention"}.`);
+  else if (infoRates.length) mettre("information", titreInfo, "action", `Envoi à vérifier pour ${infoRates.map((e) => e.nom).join(", ")}.`, "#envois");
+  else if (infoSans.length) mettre("information", titreInfo, "action", `Pas d'e-mail pour ${infoSans.map((e) => e.nom).join(", ")} : remettez le programme et le règlement intérieur en main propre.`, "#envois");
+  else if (informes.length < info.length) mettre("information", titreInfo, "cours", `${informes.length} sur ${info.length} envoyés.`, "#envois");
+  else if (f.suite && !convoque && !f.joints.some((y) => estReglement(y.titre))) mettre("information", titreInfo, "action", "Programme envoyé, sans règlement intérieur. Choisissez-le dans « Réglages de ce dossier » : il partira avec la convocation.", "#reglages");
+  else mettre("information", titreInfo, "fait", "Programme et informations envoyés.", "#envois");
+
+  // 3. OPCO : le dépôt et la réponse passent par son portail
   if (type === "opco") {
     const o = d.opco ?? "l'OPCO", lien = `${fiche}#depot`;
     if (accordOk(f)) mettre("opco", "Accord de l'OPCO", "fait", `Accordé${x.dossiers.montant_accorde == null ? "" : ` : ${Number(x.dossiers.montant_accorde).toLocaleString("fr-FR")} €`}.`, lien);
@@ -100,7 +127,7 @@ export function etapes(f: Faits): Etape[] {
     else mettre("opco", "Accord de l'OPCO", signe(accord) ? "action" : "attente", signe(accord) ? `À déposer sur l'espace ${o} avec la convention signée.` : "Après la signature de la convention.", lien);
   }
 
-  // 3. Convocation et documents d'avant formation
+  // 4. Convocation et documents d'avant formation
   const miens = f.docs.filter((y) => y.donnees.suite === x.dossier_id), panne = miens.filter((y) => y.erreur && y.statut !== "annule"), convocations = miens.filter((y) => y.modele === "convocation");
   const qualiopi = `/qualiopi${session ? `?session=${session.id}` : ""}`;
   const prevue = d.debut ? ajouterJours(d.debut, MODELES.convocation.parcours!.jours) : null;
@@ -113,7 +140,7 @@ export function etapes(f: Faits): Etape[] {
   else if (!session && !f.suite?.formateur_id && !f.suite?.session_id) mettre("avant", "Convocation", "action", "Choisissez le formateur pour préparer la session.", `${fiche}#emargement`);
   else mettre("avant", "Convocation", "cours", "Session et convocations en préparation.", qualiopi);
 
-  // 4. Émargement
+  // 5. Émargement
   const seances = session?.seances ?? [], attendues = seances.length * (x.salaries_pdc.length + 1), signees = seances.reduce((t, s) => t + x.salaries_pdc.filter((y) => s.emargements.some((e) => e.apprenant_id === y.apprenant_id)).length + (s.emargements.some((e) => e.formateur_id) ? 1 : 0), 0);
   const aRevoir = seances.filter((s) => passee(s, f.maintenant) && s.date < jour && !s.cloturee_le), lienSession = session ? `/sessions/${session.id}` : undefined;
   if (session && !f.memesDates && !finNotee(f)) mettre("emargement", "Émargement", "action", "Les demi-journées de la session ne sont plus celles du document signé. Corrigez la session, ou refaites le document.", lienSession);
@@ -123,7 +150,7 @@ export function etapes(f: Faits): Etape[] {
   else if (!seances.length) mettre("emargement", "Émargement", "attente", d.debut ? `Le ${dateFr(d.debut)}.` : "Pendant la formation.");
   else mettre("emargement", "Émargement", seances[0].date <= jour ? "cours" : "attente", seances[0].date <= jour ? `${pluriel(signees, "signature")} sur ${attendues}. Chacun reçoit son lien à chaque demi-journée.` : `Chacun reçoit son lien par mail à chaque demi-journée, à partir du ${dateFr(seances[0].date)}.`, lienSession);
 
-  // 5. Évaluations
+  // 6. Évaluations
   const acquis = f.docs.find((y) => y.modele === "acquis" && y.statut !== "annule"), fini = terminee(f);
   const lienAcquis = acquis ? `/qualiopi/${acquis.id}` : `${fiche}#fin`;
   if (finNotee(f) || ficheAcquis(f)) mettre("evaluation", "Évaluations", "fait", ficheAcquis(f) ? "Résultats donnés et signés par le formateur." : "Résultats notés dans la demande.", ficheAcquis(f) ? lienAcquis : `${fiche}#fin`);
@@ -131,7 +158,7 @@ export function etapes(f: Faits): Etape[] {
   else if (fini && (!acquis || (session && ajouterJours(session.seances.at(-1)!.date, 3) < jour))) mettre("evaluation", "Évaluations", "action", acquis ? "Le formateur n'a pas encore rendu l'évaluation. Appelez-le, ou notez les résultats vous-même." : "Notez les résultats de l'évaluation.", acquis ? lienAcquis : `${fiche}#fin`);
   else mettre("evaluation", "Évaluations", fini ? "cours" : "attente", fini ? "On attend la fiche du formateur. Rappel tout seul." : `Le formateur reçoit la fiche du groupe${d.fin ? ` le ${dateFr(d.fin)}` : ""}, les stagiaires leur questionnaire.`, lienAcquis);
 
-  // 6. Certificats et attestations
+  // 7. Certificats et attestations
   const c1 = circuits(f.signatures, "certificats"), c2 = circuits(f.signatures, "attestations"), enCours = [c1, c2].find((c) => c && !signe(c));
   const ecart = f.x.salaries_pdc.filter((s) => ficheAcquis(f) && !s.fin && resultat(ficheAcquis(f)!, s.apprenant_id) === null);
   if (finSignee(f)) mettre("documents", "Certificats et attestations", "fait", "Signés.", `${fiche}#fin`);
@@ -141,7 +168,7 @@ export function etapes(f: Faits): Etape[] {
   else if (toutClos(f) && ficheAcquis(f)) { const p = incoherences(f); mettre("documents", "Certificats et attestations", p.length ? "action" : "cours", p.length ? p.join(" ") : "En préparation.", `${fiche}#fin`); }
   else mettre("documents", "Certificats et attestations", "attente", "Après l'émargement et l'évaluation.");
 
-  // 7. Envois
+  // 8. Envois
   const attendus = envoisFin(f), partis = attendus.filter((e) => parti(envoi(f, e.cle)));
   if (!finSignee(f)) mettre("envois", "Envoi aux intéressés", "attente", { opco: "À la société et à chaque stagiaire.", entreprise: "À la société et à chaque stagiaire.", particulier: "Au stagiaire." }[type]);
   else if (partis.length === attendus.length) mettre("envois", "Envoi aux intéressés", "fait", `Parti : ${pluriel(partis.length, "envoi")}.`, "#envois");
@@ -152,7 +179,7 @@ export function etapes(f: Faits): Etape[] {
     else mettre("envois", "Envoi aux intéressés", "cours", `${partis.length} sur ${attendus.length} envoyés.`, "#envois");
   }
 
-  // 8. Facture
+  // 9. Facture
   const faites = facturesFaites(f), reste = aFacturer(f), portail = depotPortail(f) && !parti(envoi(f, "depot"));
   const rates = f.envois.filter((e) => e.cle.startsWith("facture:") && ((e.statut === "erreur" && e.essais >= 5) || incertain(e)));
   if (factureManuelle(f)) mettre("facture", "Facture", "fait", `${faites.map((y) => y.numero).join(", ")}, enregistrée dans le dossier.`, `/dossiers/${x.dossier_id}`);

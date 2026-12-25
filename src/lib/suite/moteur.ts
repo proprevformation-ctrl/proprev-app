@@ -10,16 +10,18 @@ import { aujourdhuiParis } from "../dates";
 import { demanderSignatures } from "../demandes";
 import { cleEmargement, emargementsSeance, figerSeance, maintenantParis, personnesSeance } from "../emargement";
 import { envoyerMail, type PieceJointe } from "../mail";
-import { COLONNES_PDC, lireOrganisme, parOrdre, stagiairesFormes, type Demande, type Fin } from "../pdc/demande";
+import { COLONNES_PDC, lireOrganisme, lireProgramme, parOrdre, stagiairesFormes, type Demande, type Fin } from "../pdc/demande";
 import { heuresEmargees, lireSession, seancesFeuille } from "../pdc/emargement";
+import { dateFr } from "../format";
 import { emettreFacture, proposerFactures, type FactureDossier, type Proposition } from "../pdc/facturer";
 import { feuillePdc } from "../pdc/fin";
 import { aCorriger, demanderAccord, demanderFin, heuresPrevues, memesSeances, ouvrirSession } from "../pdc/operations";
-import { prix } from "../pdc/regles";
+import { horaires, lieu, prix } from "../pdc/regles";
+import { lirePieces } from "../qualiopi/archive";
 import { emailValide, nomFichier } from "../qualiopi/contenu";
 import { programmer } from "../qualiopi/parcours";
 import { COLONNES_SESSION, organismeDe, reglages, type SessionQ } from "../qualiopi/suivi";
-import { aFacturer, accordOk, arrete, depotPortail, envoi, envoisFin, etapes, factureManuelle, facturesFaites, ficheAcquis, finNotee, finSignee, incoherences, inscrits, passee, resultat, terminee, toutClos, type DocumentS, type EnvoiS, type Faits, type SignatureS, type Suite } from "./etapes";
+import { aFacturer, accordOk, arrete, avantDebut, depotPortail, envoi, envoisAvant, envoisFin, estReglement, etapes, factureManuelle, facturesFaites, ficheAcquis, finNotee, finSignee, incoherences, inscrits, passee, resultat, terminee, toutClos, type DocumentS, type EnvoiS, type Faits, type SignatureS, type Suite } from "./etapes";
 
 const ESSAIS_MAX = 5;
 
@@ -40,10 +42,14 @@ export async function lireFaits(sb: SupabaseClient, dossierId: string): Promise<
     lire<FactureDossier[]>(sb.from("factures").select("*").eq("dossier_id", dossierId).order("created_at")),
   ]);
   const infos = reglages(organisme).infos;
+  const [joints, prevu] = await Promise.all([
+    suite?.joints.length ? lire<Faits["joints"]>(sb.from("documents_qualiopi").select("id, titre").in("id", suite.joints).eq("statut", "archive")) : [],
+    session || !suite ? null : suite.formateur_id ? lire<{ nom: string } | null>(sb.from("formateurs").select("nom").eq("id", suite.formateur_id).maybeSingle()) : suite.session_id ? lire<{ formateurs: { nom: string } | null } | null>(sb.from("sessions").select("formateurs(nom)").eq("id", suite.session_id).maybeSingle()).then((s) => s?.formateurs ?? null) : null,
+  ]);
   return {
     reglages: REGLAGES_ORGANISME.filter((r) => ["ref_peda", "ref_admin", "ref_handicap", ...(x.donnees.lieu === "centre" ? ["acces"] : [])].includes(r.k) && !infos[r.k]).map((r) => r.l),
     suite, x, signatures, session, docs, envois, factures, memesDates: !session || memesSeances(session.seances, x.donnees),
-    bloquants: x.dossiers.statut === "a_preparer" ? aCorriger(x, aujourdhuiParis()) : [], propositions: proposerFactures(x), representant: lireOrganisme(x.dossiers.organismes).organisme.representant_email ?? "", maintenant: maintenantParis(),
+    bloquants: x.dossiers.statut === "a_preparer" ? aCorriger(x, aujourdhuiParis()) : [], propositions: proposerFactures(x), representant: lireOrganisme(x.dossiers.organismes).organisme.representant_email ?? "", joints, formateur: session?.formateurs?.nom ?? prevu?.nom ?? null, maintenant: maintenantParis(),
   };
 }
 
@@ -102,6 +108,25 @@ export async function justificatifs(admin: SupabaseClient, f: Faits) {
   return { certificats, attestations, emargement, zonesC: [c.zone].flat() as { page: number }[], zonesA: [a.zone].flat() as { page: number }[] };
 }
 
+/** Ce que la loi demande de donner au stagiaire avant son inscription définitive : article L.6353-8 du code du travail. */
+async function envoyerAvant(admin: SupabaseClient, f: Faits, cle: string, forcer = false) {
+  const { x } = f, d = x.donnees, cible = envoisAvant(f).find((e) => e.cle === cle), particulier = client(d) === "particulier";
+  if (!cible || !emailValide(cible.email)) return false;
+  return envoyerUneFois(admin, x.dossier_id, cle, async () => {
+    // document refait : la personne a déjà reçu une première version
+    const dejaInforme = f.envois.some((e) => e.cle !== cle && e.cle.startsWith("avant:") && e.cle.endsWith(cible.apprenant) && e.statut === "envoye");
+    const [programme, joints] = await Promise.all([lireProgramme(x), lirePieces(admin, f.joints.map((y) => y.id))]), une = (t?: string) => (t ?? "").replace(/\s*\r?\n\s*/g, ", ").trim();
+    const infos = [
+      `Dates : ${d.debut === d.fin ? `le ${dateFr(d.debut)}` : `du ${dateFr(d.debut)} au ${dateFr(d.fin)}`}, ${d.heures} heures${d.dates ? ` (${une(d.dates)})` : ""}`, `Horaires : ${horaires(d)}`, `Lieu : ${lieu(d)}`,
+      `Formateur : ${f.formateur ?? "son nom vous sera donné avec la convocation"}`,
+      `Évaluation : ${une(d.evaluation) || "questionnaire à l'entrée et en fin de formation, puis attestation avec vos résultats"}`,
+      particulier ? "Votre contact : répondez à ce mail" : `Votre contact chez ${d.denomination} : ${[d.signataire_nom, d.courriel || d.signataire_email, d.telephone].filter(Boolean).join(", ")}`,
+    ];
+    return { nom: cible.nom, email: cible.email!, sujet: `${dejaInforme ? "Mise à jour, votre" : "Votre"} formation : ${d.intitule}`, pieces: [...(programme ? [pdf(`Programme ${d.intitule}`, programme)] : []), ...joints],
+      texte: bonjour(cible.nom, `${particulier ? "Votre contrat de formation vous est envoyé à signer dans un autre mail. Avant de vous engager, voici" : `${d.denomination} prévoit de vous inscrire à la formation « ${d.intitule} ». Voici`} ce qu'il faut savoir.\n\n${infos.map((t) => `- ${t}`).join("\n")}\n\nObjectifs :\n${(d.objectifs ?? "").split(/\r?\n/).filter((t) => t.trim()).map((t) => `- ${t.trim().replace(/^[-•*]\s*/, "")}`).join("\n")}${programme ? "\n\nLe programme est en pièce jointe." : `\n\nProgramme :\n${d.contenu ?? ""}`}${f.joints.some((y) => estReglement(y.titre)) ? " Le règlement intérieur aussi : merci de le lire." : ""}\n\nSi vous êtes en situation de handicap ou si vous avez un besoin particulier, dites-le-nous dès maintenant pour que nous préparions votre accueil. Votre convocation arrivera avant le début.`) };
+  }, forcer);
+}
+
 async function envoyerFin(admin: SupabaseClient, f: Faits, cle: string, forcer = false) {
   const { x } = f, d = x.donnees, cible = envoisFin(f).find((e) => e.cle === cle);
   if (!cible || !emailValide(cible.email)) return false;
@@ -135,6 +160,7 @@ export async function envoyerFacture(admin: SupabaseClient, f: Faits, fac: Factu
 export async function renvoyer(admin: SupabaseClient, dossierId: string, cle: string) {
   const f = await lireFaits(admin, dossierId);
   if (!f) return false;
+  if (cle.startsWith("avant:")) return envoyerAvant(admin, f, cle, true);
   if (cle.startsWith("fin:")) return finSignee(f) && envoyerFin(admin, f, cle, true);
   const fac = facturesFaites(f).find((x) => `facture:${x.cle}` === cle);
   return !!fac && envoyerFacture(admin, f, fac, true);
@@ -160,6 +186,9 @@ function prochaines(admin: SupabaseClient, f: Faits): Action[] {
   };
   const ajouter = (nom: string, faire: Action["faire"]) => l.push({ nom, faire });
 
+  // même jour que le document à signer, jamais après le début
+  const informer = () => { if (avantDebut(f)) for (const e of envoisAvant(f)) if (e.email && !["envoye", "fait"].includes(envoi(f, e.cle)?.statut ?? "")) ajouter(e.cle, () => envoyerAvant(admin, f, e.cle)); };
+
   if (x.dossiers.statut === "a_preparer") {
     if (!accord && !f.bloquants.length) ajouter("accord", async () => {
       // réservé : un double passage n'envoie pas deux conventions
@@ -176,8 +205,10 @@ function prochaines(admin: SupabaseClient, f: Faits): Action[] {
     });
     // sans OPCO, la signature des deux parties vaut accord
     if (signe(accord) && client(d) !== "opco") ajouter("accepte", () => maj("accorde", ["a_preparer"], { montant_accorde: prix(d, x.salaries_pdc.length)?.total ?? null }));
+    informer();
     return l;
   }
+  informer();
   if (!accordOk(f)) return l;
 
   if (!inscrits(f) && (suite!.formateur_id || suite!.session_id || session) && !finNotee(f)) { ajouter("session", () => ouvrirSession(admin, x, { formateur: suite!.formateur_id, demandeMail: true, existante: suite!.session_id })); return l; }

@@ -8,7 +8,7 @@ import { journaliser } from "@/lib/journal";
 import { formateurChoisi } from "@/lib/pdc/operations";
 import { prix } from "@/lib/pdc/regles";
 import { emailValide } from "@/lib/qualiopi/contenu";
-import { aFacturer, depotPortail, envoisFin, finSignee } from "@/lib/suite/etapes";
+import { aFacturer, depotPortail, envoisAvant, envoisFin, finSignee } from "@/lib/suite/etapes";
 import { avancerSuite, facturer, lireFaits, mettreEnPause, relancerSuite, renvoyer } from "@/lib/suite/moteur";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServeur } from "@/lib/supabase/server";
@@ -45,7 +45,7 @@ export async function lancer(dossierId: string, _: Etat, f: FormData): Promise<E
     }
     const { error } = await sb.from("suites").insert({
       dossier_id: dossierId, formateur_id: formateur, session_id: session, financeur_email: email, facture: f.get("facture") === "auto" ? "auto" : "valider",
-      joints: f.getAll("joints").filter((x): x is string => typeof x === "string" && UUID.test(x)), created_by: m.id,
+      joints: pieces(f), created_by: m.id,
     });
     if (error) return { erreur: error.code === "23505" ? "L'automatique est déjà lancé pour ce dossier." : error.message };
     await journaliser(sb, m.id, "dossier", dossierId, "enchaînement automatique lancé");
@@ -69,11 +69,12 @@ export async function reprendre(dossierId: string, _e: Etat, _f: FormData): Prom
     return r.erreur ? { erreur: `C'est reparti, mais une étape a échoué : ${r.erreur}` } : { message: "C'est reparti." };
   });
 }
+const pieces = (f: FormData) => f.getAll("joints").filter((x): x is string => typeof x === "string" && UUID.test(x));
 export async function regler(dossierId: string, _: Etat, f: FormData): Promise<Etat> {
   return agir(dossierId, async ({ sb }) => {
     const email = champ(f, "financeur_email")?.toLowerCase() ?? null;
     if (email && !emailValide(email)) return { erreur: "L'adresse du financeur est à vérifier." };
-    const { error } = await sb.from("suites").update({ facture: f.get("facture") === "auto" ? "auto" : "valider", ...(f.has("financeur_email") ? { financeur_email: email } : {}), updated_at: new Date().toISOString() }).eq("dossier_id", dossierId);
+    const { error } = await sb.from("suites").update({ facture: f.get("facture") === "auto" ? "auto" : "valider", ...(f.has("financeur_email") ? { financeur_email: email } : {}), ...(f.has("choix_joints") ? { joints: pieces(f) } : {}), updated_at: new Date().toISOString() }).eq("dossier_id", dossierId);
     if (error) throw new Error(error.message);
     return { message: "Enregistré." };
   });
@@ -100,8 +101,8 @@ export async function validerFacture(dossierId: string, cle: string, _: Etat, f:
 /** Ce qu'une personne a fait hors du Cockpit : dépôt sur le portail de l'OPCO, ou documents remis en main propre. */
 export async function noterFait(dossierId: string, cle: string, _e: Etat, _f: FormData): Promise<Etat> { // eslint-disable-line @typescript-eslint/no-unused-vars
   return agir(dossierId, async ({ sb, m }) => {
-    const faits = await lireFaits(sb, dossierId), envoi = faits && (cle === "depot" ? { nom: faits.x.donnees.opco } : envoisFin(faits).find((e) => e.cle === cle));
-    if (!faits || !envoi || !finSignee(faits)) return { erreur: "Cette étape n'est pas encore ouverte." };
+    const faits = await lireFaits(sb, dossierId), envoi = faits && (cle === "depot" ? { nom: faits.x.donnees.opco } : [...envoisAvant(faits), ...envoisFin(faits)].find((e) => e.cle === cle));
+    if (!faits || !envoi || (!cle.startsWith("avant:") && !finSignee(faits))) return { erreur: "Cette étape n'est pas encore ouverte." };
     const { error } = await sb.from("envois_suite").upsert({ dossier_id: dossierId, cle, statut: "fait", nom: envoi.nom, sujet: cle === "depot" ? "Déposé sur le portail du financeur" : "Remis en main propre", erreur: null, quand: new Date().toISOString() }, { onConflict: "dossier_id,cle" });
     if (error) throw new Error(error.message);
     if (cle === "depot") await sb.from("factures").update({ envoyee_le: new Date().toISOString() }).eq("dossier_id", dossierId).eq("cle", "opco").is("envoyee_le", null);

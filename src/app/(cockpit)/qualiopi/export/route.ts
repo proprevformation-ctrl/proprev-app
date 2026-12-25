@@ -5,6 +5,7 @@ import { aujourdhuiParis } from "@/lib/dates";
 import { journaliser } from "@/lib/journal";
 import { nomFichier } from "@/lib/qualiopi/contenu";
 import { pdfPreuve } from "@/lib/qualiopi/pdf";
+import { dossiersAvecPreuves, preuvesDossier } from "@/lib/suite/preuves";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { refus } from "../garde";
@@ -13,7 +14,7 @@ export const maxDuration = 300;
 
 type D = { id: string; titre: string; indicateurs: number[]; fichier: string; participants_qualiopi: { nom: string | null; role: string; recu_le: string | null }[]; pieces_qualiopi: { nom: string; fichier: string }[]; envois_qualiopi: { quand: string; nom: string | null; destinataire: string; sujet: string; texte: string; pieces: string[] }[] };
 
-/** Dossier d'audit : un dossier par indicateur, avec chaque document, ses pièces et sa preuve d'envoi. Envoyé au fil de l'eau. */
+/** Dossier d'audit : un dossier par indicateur, avec chaque document, ses pièces et sa preuve d'envoi, puis les preuves des dossiers de formation. Envoyé au fil de l'eau. */
 export async function GET(request: Request) {
   const m = await moi();
   if (!peutEcrire(m.role, "tout")) return refus("Réservé à la direction et à la gestion.", 403);
@@ -29,20 +30,26 @@ export async function GET(request: Request) {
     docs.push(...(data as unknown as D[]));
     if (data.length < 500) break;
   }
-  if (!docs.length) return refus("Aucun document archivé pour ce choix.", 404);
-  await journaliser(sb, m.id, "document qualiopi", null, "dossier d'audit téléchargé", { nombre: docs.length, session, indicateur: ind || null });
-  const stockage = supabaseAdmin().storage.from("documents"), pris = new Set<string>();
+  const formations = await dossiersAvecPreuves(sb, session, ind).catch(() => null);
+  if (!formations) return refus("Le dossier n'a pas pu être préparé.", 500);
+  if (!docs.length && !formations.length) return refus("Aucun document archivé pour ce choix.", 404);
+  await journaliser(sb, m.id, "document qualiopi", null, "dossier d'audit téléchargé", { nombre: docs.length, formations: formations.length, session, indicateur: ind || null });
+  const admin = supabaseAdmin(), stockage = admin.storage.from("documents"), pris = new Set<string>();
   const libre = (dossier: string, nom: string, ext: string) => { let c = `${dossier}/${nom}.${ext}`; for (let i = 2; pris.has(c.toLowerCase()); i++) c = `${dossier}/${nom} (${i}).${ext}`; pris.add(c.toLowerCase()); return c; };
   async function* fichiers(): AsyncGenerator<[string, Uint8Array]> {
-    const absents: string[] = [];
+    const absents: string[] = [], rangement = (n: number) => (n ? `INDI ${String(n).padStart(2, "0")} ${nomFichier(INDICATEURS[n], 60)}` : "Sans indicateur");
     for (const d of docs) {
-      const dossiers = (ind ? [ind] : d.indicateurs.length ? d.indicateurs : [0]).map((n) => (n ? `INDI ${String(n).padStart(2, "0")} ${nomFichier(INDICATEURS[n], 60)}` : "Sans indicateur")), nom = nomFichier(d.titre);
+      const dossiers = (ind ? [ind] : d.indicateurs.length ? d.indicateurs : [0]).map(rangement), nom = nomFichier(d.titre);
       const lire = async (c: string) => { const { data } = await stockage.download(c); if (!data) absents.push(`${d.titre} (${c.split("/").at(-1)})`); return data && new Uint8Array(await data.arrayBuffer()); };
       const lot: [string, string, Uint8Array][] = [], o = await lire(d.fichier);
       if (o) lot.push([nom, d.fichier.split(".").at(-1)!, o]);
       for (const p of d.pieces_qualiopi) { const x = await lire(p.fichier); if (x) lot.push([`${nom} - ${nomFichier(p.nom.replace(/\.\w+$/, ""), 40)}`, p.fichier.split(".").at(-1)!, x]); }
       if (d.envois_qualiopi.length) lot.push([`${nom} - preuve d'envoi`, "pdf", await pdfPreuve(d.titre, "Cockpit Proprev Formation", d.envois_qualiopi.sort((a, b) => a.quand.localeCompare(b.quand)), d.participants_qualiopi)]);
       for (const x of dossiers) for (const [n, e, b] of lot) yield [libre(x, n, e), b];
+    }
+    for (const id of formations!) {
+      const preuves = await preuvesDossier(admin, id, absents).catch((e: Error) => { console.error("Dossier d'audit :", e.message); absents.push(`Dossier de formation ${id}`); return []; });
+      for (const p of preuves) for (const n of p.indicateurs) if (!ind || n === ind) yield [libre(rangement(n), nomFichier(p.nom, 140), "pdf"), p.octets];
     }
     if (absents.length) yield ["A LIRE - fichiers introuvables.txt", new TextEncoder().encode(`Ces fichiers n'ont pas pu être lus :\n${absents.join("\n")}\n`)];
   }
