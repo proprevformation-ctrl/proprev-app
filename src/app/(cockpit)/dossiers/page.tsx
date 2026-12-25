@@ -1,7 +1,7 @@
 import Link from "next/link";
 import CalendrierDossiers from "@/components/CalendrierDossiers";
 import { moi } from "@/lib/auth";
-import { classer, filtrer, libelle, moisVoisin, nbPersonnes, NOMS_TYPES, nomMois, nomOpco, parStatut, personnes, TYPES_ORDRE, type Promotion } from "@/lib/classement";
+import { aEtape, classer, ETAPES, filtrer, libelle, moisVoisin, nbPersonnes, NOMS_TYPES, nomMois, nomOpco, parStatut, personnes, TYPES_ORDRE, type Promotion } from "@/lib/classement";
 import { aujourdhuiParis } from "@/lib/dates";
 import { adresse, lireDossiers, lireParametres } from "@/lib/dossiersListe";
 import { dateFr, euros, STATUTS_DOSSIER } from "@/lib/format";
@@ -15,15 +15,16 @@ const dates = (p: { debut: string | null; fin: string | null }) => (!p.debut ? "
 const nb = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
 export default async function Dossiers({ searchParams }: PageProps<"/dossiers">) {
-  const { f, vue, mois } = lireParametres(await searchParams);
+  const params = await searchParams;
+  const { f, vue, mois } = lireParametres(params);
   const m = await moi();
   const tous = await lireDossiers(await supabaseServeur());
   const vus = filtrer(tous, f), classes = classer(vus);
-  const parType = filtrer(tous, { ...f, type: undefined, groupe: undefined }), parEtape = filtrer(tous, { ...f, statut: undefined });
-  // chaque lien garde les autres choix en cours
-  const courant = { statut: f.statut, type: f.type, q: f.q, groupe: f.groupe, vue: vue === "liste" ? undefined : vue, mois: vue === "liste" ? undefined : mois };
+  const parType = filtrer(tous, { ...f, type: undefined, groupe: undefined }), parEtape = filtrer(tous, { ...f, statut: "tous" });
+  // chaque lien garde les autres choix en cours ; l'étape seulement si elle a été choisie
+  const courant = { statut: params.statut ? f.statut : undefined, type: f.type, q: f.q, groupe: f.groupe, vue: vue === "liste" ? undefined : vue, mois: vue === "liste" ? undefined : mois };
   const vers = (p: Record<string, string | undefined>) => adresse("/dossiers", { ...courant, ...p });
-  const fichier = (format: string, p: Record<string, string | undefined> = {}) => adresse("/dossiers/export", { ...courant, format, ...p });
+  const fichier = (format: string, p: Record<string, string | undefined> = {}) => adresse("/dossiers/export", { ...courant, statut: f.statut, format, ...p });
   const telecharge = m.role !== "formateur";
   const pas = vue === "annee" ? 12 : 1;
   const nomGroupe = f.groupe ? classes[0]?.groupes.flatMap((g) => [g, ...g.promotions]).find((x) => x.cle === f.groupe)?.nom : null;
@@ -58,8 +59,8 @@ export default async function Dossiers({ searchParams }: PageProps<"/dossiers">)
       </nav>
 
       <nav className="onglets" aria-label="Étape du dossier">
-        {[undefined, ...Object.keys(STATUTS_DOSSIER)].map((s) => (
-          <Link key={s ?? "tous"} href={vers({ statut: s })} aria-current={f.statut === s ? "true" : undefined}>{s ? STATUTS_DOSSIER[s] : "Tous"} <small>{s ? parEtape.filter((d) => d.statut === s).length : parEtape.length}</small></Link>
+        {Object.entries(ETAPES).map(([s, nom]) => (
+          <Link key={s} href={vers({ statut: s })} aria-current={f.statut === s ? "true" : undefined}>{nom} <small>{parEtape.filter((d) => aEtape(d, s)).length}</small></Link>
         ))}
       </nav>
 
@@ -101,7 +102,7 @@ export default async function Dossiers({ searchParams }: PageProps<"/dossiers">)
               <summary>
                 <span><b>{g.nom}</b><br /><span className="discret">{nb(g.nb, "dossier")}{c.parOpco ? `, ${nb(g.promotions.length, "session")}` : g.debut ? `, ${dates(g)}` : ""}</span></span>
                 <span className="barre">
-                  {!f.statut && parStatut(g.promotions.flatMap((p) => p.dossiers)).map(([s, n]) => <span key={s} className={"pastille " + COULEUR[s]}>{n} {STATUTS_DOSSIER[s].toLowerCase()}</span>)}
+                  {!Object.hasOwn(STATUTS_DOSSIER, f.statut ?? "") && parStatut(g.promotions.flatMap((p) => p.dossiers)).map(([s, n]) => <span key={s} className={"pastille " + COULEUR[s]}>{n} {STATUTS_DOSSIER[s].toLowerCase()}</span>)}
                   {telecharge && <a className="bouton petit" href={fichier("xlsx", { groupe: g.cle })} aria-label={`Télécharger ${g.nom} en Excel`}>Excel</a>}
                 </span>
               </summary>
@@ -118,7 +119,7 @@ export default async function Dossiers({ searchParams }: PageProps<"/dossiers">)
           ))}
         </section>
       ))}
-      {!vus.length && <p className="vide">Aucun dossier avec ces filtres. <Link href="/dossiers">Tout afficher</Link></p>}
+      {!vus.length && <p className="vide">Aucun dossier avec ces filtres. <Link href="/dossiers?statut=tous">Tout afficher</Link></p>}
     </>
   );
 }

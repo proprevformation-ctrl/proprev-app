@@ -54,6 +54,11 @@ export async function modifierDossier(id: string, f: FormData) {
   const { error } = await sb.from("dossiers").update({ ...v, formation_id: await formationId(sb, f), updated_at: new Date().toISOString() }).eq("id", id);
   if (error) throw new Error(error.message);
   await journaliser(sb, m.id, "dossier", id, "modification", { statut: v.statut });
+  if (v.statut === "paye") {
+    const { data: payees, error: e } = await sb.from("factures").update({ statut: "payee" }).eq("dossier_id", id).eq("statut", "emise").select("id, numero");
+    if (e) throw new Error(e.message);
+    for (const x of payees) await journaliser(sb, m.id, "facture", x.id, "payée, avec son dossier", { numero: x.numero, avant: "emise", apres: "payee" });
+  }
   revalidatePath(`/dossiers/${id}`);
 }
 

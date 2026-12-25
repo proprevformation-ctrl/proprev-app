@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import * as XLSX from "xlsx";
 import { moi } from "@/lib/auth";
-import { agenda, classer, filtrer, NOMS_TYPES, nomOpco, personnes, promotions } from "@/lib/classement";
+import { agenda, classer, ETAPES, filtrer, NOMS_TYPES, nomOpco, personnes, promotions } from "@/lib/classement";
 import { lireDossiers, lireParametres } from "@/lib/dossiersListe";
 import { dateFr, STATUTS_DOSSIER } from "@/lib/format";
 import { pdfCalendrier } from "@/lib/pdfCalendrier";
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   const { f, vue, mois } = lireParametres(params);
   const format = params.format === "pdf" || params.format === "ics" ? params.format : "xlsx";
   const dossiers = filtrer(await lireDossiers(await supabaseServeur()), f);
-  const filtres = [f.type ? NOMS_TYPES[f.type] : "Tous les financements", f.statut ? STATUTS_DOSSIER[f.statut] : "tous les statuts", ...(f.q ? [`recherche « ${f.q} »`] : [])].join(" · ");
+  const filtres = [f.type ? NOMS_TYPES[f.type] : "Tous les financements", f.statut && f.statut !== "tous" ? ETAPES[f.statut] : "tous les statuts", ...(f.q ? [`recherche « ${f.q} »`] : [])].join(" · ");
   const grandeVue = vue === "annee" ? "annee" : "mois";
   let corps: BodyInit, nom: string;
   if (format === "pdf") {

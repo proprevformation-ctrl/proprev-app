@@ -120,7 +120,7 @@ export default async function FicheDossier({ params }: PageProps<"/dossiers/[id]
         <summary><b>Modifier le dossier</b></summary>
         <form action={modifierDossier.bind(null, id)} className="form" style={{ marginTop: 12 }}>
           <ChampsDossier d={d} entreprises={entreprises ?? []} organismes={organismes ?? []} formations={formations ?? []} sessions={sessions ?? []} formation={d.formations} />
-          <div className="plein"><button className="bouton principal">Enregistrer</button></div>
+          <div className="plein"><p className="discret">Passer le dossier à « Payé » note aussi ses factures émises comme payées.</p><button className="bouton principal">Enregistrer</button></div>
         </form>
       </details>
     </>
