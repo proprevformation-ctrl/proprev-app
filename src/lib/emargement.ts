@@ -99,6 +99,18 @@ export function empreinteListe(l: Emargement[]) {
   return createHash("sha256").update(lignes.join("\n")).digest("hex");
 }
 
+/** Fige une séance et l'empreinte de ses signatures. Renvoie false si elle vient d'être clôturée. */
+export async function figerSeance(admin: SupabaseClient, id: string, par: string) {
+  const liste = await emargementsSeance(admin, id);
+  const { data, error } = await admin.from("seances").update({ cloturee_le: new Date().toISOString(), cloturee_par: par, empreinte_cloture: empreinteListe(liste) })
+    .eq("id", id).is("cloturee_le", null).select("id");
+  if (error || !data?.length) return null;
+  // une signature arrivée au même instant doit entrer dans l'empreinte ; après la clôture, la base n'en accepte plus
+  const finale = empreinteListe(await emargementsSeance(admin, id));
+  if (finale !== empreinteListe(liste)) await admin.from("seances").update({ empreinte_cloture: finale }).eq("id", id);
+  return { signatures: liste.length };
+}
+
 export function adresseIp(h: Headers) {
   return (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "inconnue";
 }

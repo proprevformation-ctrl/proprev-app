@@ -8,7 +8,7 @@ import { TYPES_DOSSIER } from "@/lib/format";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { creerContrats } from "../../alternance/actions";
 import { creerDossier } from "../actions";
-import { commencerDemande } from "../pdc/actions";
+import { commencerDemande, commencerParticulier } from "../pdc/actions";
 
 /** Rubriques prévues pour le contrat pro ; à construire avec la procédure de l'équipe. */
 const CROQUIS_CONTRAT_PRO: [string, string][] = [
@@ -43,7 +43,26 @@ export default async function NouveauDossier({ searchParams }: PageProps<"/dossi
             </label>
             <label>Nouvelle société : son SIRET<input name="siret" inputMode="numeric" maxLength={18} /><small className="discret">Le nom, l&apos;adresse et le dirigeant viennent de l&apos;annuaire officiel.</small></label>
             <label>Nouvelle société : son nom, si vous n&apos;avez pas le SIRET<input name="nom" maxLength={200} /></label>
+            <label className="plein">Qui paie ?<select name="payeur" defaultValue="opco"><option value="opco">L&apos;OPCO de la société</option><option value="entreprise">La société elle-même, sans OPCO</option></select></label>
             <label className="plein">Formation demandée (une seule par demande)<input name="formation" list="formations" maxLength={200} /><small className="discret">Ses objectifs et son programme viennent de « Formations et programmes ».</small></label>
+            <datalist id="formations">{(formations ?? []).map((x) => <option key={x.intitule} value={x.intitule} />)}</datalist>
+          </FormEtat>
+        </section>
+      </>
+    );
+  }
+
+  if (type === "particulier") {
+    const { data: formations } = await sb.from("formations").select("intitule").order("intitule").limit(1000);
+    return (
+      <>
+        <div className="entete"><div><div className="surtitre">Nouveau dossier</div><h1>Particulier</h1><p>La personne paie elle-même. Le Cockpit prépare son contrat de formation, avec le délai de rétractation.</p></div>{retour}</div>
+        <section className="panneau">
+          <FormEtat action={commencerParticulier} bouton="Commencer le contrat" principal garder>
+            <label>Nom *<input name="nom" required maxLength={200} /></label>
+            <label>Prénom *<input name="prenom" required maxLength={200} /></label>
+            <label className="plein">E-mail<input name="courriel" type="email" maxLength={200} /><small className="discret">Pour signer le contrat et recevoir la convocation, puis l&apos;attestation.</small></label>
+            <label className="plein">Formation *<input name="formation" list="formations" required maxLength={200} /><small className="discret">Ses objectifs et son programme viennent de « Formations et programmes ».</small></label>
             <datalist id="formations">{(formations ?? []).map((x) => <option key={x.intitule} value={x.intitule} />)}</datalist>
           </FormEtat>
         </section>
@@ -114,8 +133,9 @@ export default async function NouveauDossier({ searchParams }: PageProps<"/dossi
           <Link className="panneau fiche t-pdc" href={vers("pdc")}><h2>PDC</h2><b>(plan de développement de compétences)</b><span className="discret">Former des salariés. Vous remplissez la demande et la convention sort toute faite.</span></Link>
           <Link className="panneau fiche t-alternance" href={vers("alternance")}><h2>Contrat d&apos;apprentissage</h2><b>(alternance au CFA)</b><span className="discret">Un ou plusieurs alternants pour une société. Questionnaires, Cerfa, convention, signatures et échéancier.</span></Link>
           <Link className="panneau fiche t-contrat_pro" href={vers("contrat_pro")}><h2>Contrat pro</h2><b>(contrat de professionnalisation)</b><span className="discret">Croquis : la demande complète sera construite avec votre procédure.</span></Link>
+          <Link className="panneau fiche t-autofinancement" href={vers("particulier")}><h2>Particulier</h2><b>(la personne paie elle-même)</b><span className="discret">Contrat de formation avec délai de rétractation, signé en ligne.</span></Link>
         </nav>
-        <p className="discret">CPF, POEI, AGEFICE, FAF ou autofinancement : <Link href={vers("autre")}>créer un autre dossier</Link>.</p>
+        <p className="discret">CPF, POEI, AGEFICE ou FAF : <Link href={vers("autre")}>créer un autre dossier</Link>.</p>
       </> : <p className="message alerte">La création des dossiers est réservée à la direction et à la gestion.</p>}
     </>
   );

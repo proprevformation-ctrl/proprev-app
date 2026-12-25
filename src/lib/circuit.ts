@@ -64,3 +64,19 @@ export async function finirCircuit(admin: SupabaseClient, groupe: string, signe:
   })));
   envois.forEach((e, i) => { if (e.status === "rejected") console.error(`Copie signée non envoyée (signataire ${i + 1}) :`, String(e.reason)); });
 }
+
+/** Rappel aux personnes dont on attend la signature : tous les 3 jours, quatre fois au plus. À appeler en journée. */
+export async function rappelerSignatures(admin: SupabaseClient, groupes: string[], maintenant = new Date()) {
+  if (!groupes.length) return 0;
+  const seuil = new Date(maintenant.getTime() - 72 * 36e5).toISOString();
+  let rappels = 0;
+  // le lien dure 30 jours à partir de l'invitation : expire_le donne donc la date d'envoi
+  const { data } = await admin.from("signatures").select("id, groupe, relances, jeton, titre, signataire_nom, signataire_email").in("groupe", groupes).eq("statut", "en_attente")
+    .gt("expire_le", maintenant.toISOString()).lt("expire_le", new Date(maintenant.getTime() + 27 * 864e5).toISOString()).lt("relances", 4).or(`derniere_relance.is.null,derniere_relance.lt.${seuil}`).limit(15);
+  for (const x of data ?? []) {
+    const { data: pris } = await admin.from("signatures").update({ relances: x.relances + 1, derniere_relance: maintenant.toISOString() }).eq("id", x.id).eq("relances", x.relances).eq("statut", "en_attente").select("id");
+    if (!pris?.length) continue;
+    try { await inviter(x, true); rappels++; } catch (e) { console.error("Rappel de signature :", (e as Error).message); }
+  }
+  return rappels;
+}

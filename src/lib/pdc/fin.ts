@@ -1,7 +1,7 @@
 import "server-only";
 import type { PDFImage } from "pdf-lib";
 import type { Donnees } from "@/data/alternance";
-import { COORDONNEES, RESULTATS } from "@/data/pdc";
+import { client, COORDONNEES, RESULTATS } from "@/data/pdc";
 import { dateFr } from "../format";
 import type { Zone } from "../pdfTexte";
 import { lignes, nb, periode } from "./convention";
@@ -41,7 +41,7 @@ export async function feuillePdc(d: Donnees, salaries: (Salarie & { apprenant_id
       texte(["Lieu de la formation : ", [lieu(d)]], { apres: 16 });
       const rangs = [];
       for (const s of salaries.slice(k, k + PAR_PAGE)) rangs.push([
-        { t: nomModele(s.donnees), gras: true }, { t: `${d.denomination}\n${d.siret.replace(/\s/g, "")}`, gras: true },
+        { t: nomModele(s.donnees), gras: true }, { t: client(d) === "particulier" ? "Particulier" : `${d.denomination}\n${d.siret.replace(/\s/g, "")}`, gras: true },
         await cellule(matin, `a:${s.apprenant_id}`), await cellule(aprem, `a:${s.apprenant_id}`), { t: `${suivies(s.apprenant_id)} h`, gras: true },
       ]);
       pdf.tableau(["Prénom et nom du stagiaire", "Entreprise", `Signature matin\n${quand(matin)}`, `Signature après-midi\n${quand(aprem)}`, "Total\nheures"], rangs, [203, 143, 162, 162, 83], 50);
@@ -63,7 +63,8 @@ export async function certificatsPdc(d: Donnees, stagiaires: Stagiaire[], o: Don
     texte(["Représentant légal du dispensateur de formation ", [o.denomination]], { apres: 9 });
     texte("Atteste que :", { apres: 9 });
     texte([[`${civilite(s.donnees)} ${nomModele(s.donnees)}`], ","], { apres: 9 });
-    texte([`${s.donnees.sexe === "F" ? "Salariée" : "Salarié"} de l'entreprise `, [d.denomination], " — ", [adresseSociete(d)], " — Siret : ", [d.siret.replace(/\s/g, "")], ","], { apres: 9 });
+    if (client(d) === "particulier") texte([`Inscrit${s.donnees.sexe === "F" ? "e" : ""} à titre individuel, `, [adresseSociete(d)], ","], { apres: 9 });
+    else texte([`${s.donnees.sexe === "F" ? "Salariée" : "Salarié"} de l'entreprise `, [d.denomination], " — ", [adresseSociete(d)], " — Siret : ", [d.siret.replace(/\s/g, "")], ","], { apres: 9 });
     texte("A suivi la formation :", { apres: 12 });
     texte([[d.intitule]], { taille: 11, centre: true, apres: 12 });
     texte(["Qui s'est déroulée ", ...periode(d), ", pour une durée totale de ", [nb(s.fin.heures)], " heures."], { apres: 4 });
@@ -87,7 +88,7 @@ export async function attestationsPdc(d: Donnees, stagiaires: Stagiaire[], o: Do
     pdf.grandTitre("ATTESTATION DE FORMATION", "");
     texte(["Fait à ", [COORDONNEES.ville], ", le ", [dateFr(s.fin.le)]], { centre: true, apres: 18 });
     texte(["Je soussigné, ", [`${o.representant_nom}, ${o.representant_qualite}`], " de la société ", [o.denomination], ", certifie que :"], { apres: 8 });
-    pdf.cadre([`${civilite(s.donnees)} ${nomModele(s.donnees)}`, d.denomination], ROUGE);
+    pdf.cadre([`${civilite(s.donnees)} ${nomModele(s.donnees)}`, ...(client(d) === "particulier" ? [] : [d.denomination])], ROUGE);
     texte("A suivi la formation :", { apres: 8 });
     pdf.cadre([d.intitule], BLEU);
     texte("Qui s'est déroulée :", { apres: 2 });

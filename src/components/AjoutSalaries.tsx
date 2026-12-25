@@ -6,8 +6,8 @@ import type { Etat } from "./FormEtat";
 type Suite = { etat: Etat; ajoutes: number };
 
 /** Ajout des salariés l'un après l'autre : une fiche, « Voulez-vous en ajouter un autre ? », une nouvelle fiche vide, etc. */
-export default function AjoutSalaries({ action, nb, opco, dernier }: {
-  action: (e: Etat, f: FormData) => Promise<Etat>; nb: number; opco?: string;
+export default function AjoutSalaries({ action, nb, opco, partie, dernier }: {
+  action: (e: Etat, f: FormData) => Promise<Etat>; nb: number; opco?: string; partie: "salarie" | "stagiaire";
   /** dernier salarié de la liste et ce qui manque encore dans sa fiche */
   dernier?: { nom: string; manque: string[] };
 }) {
@@ -41,7 +41,7 @@ export default function AjoutSalaries({ action, nb, opco, dernier }: {
     // envoi à la main : la fiche ne se vide pas si l'enregistrement échoue
     <div ref={zone}><form className="form question" key={ajoutes} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => agir(f)); }}>
       <h3 className="plein">Salarié n° {nb + 1}</h3>
-      <ChampsPdc partie="salarie" d={{ rqth: "non" }} opco={opco} />
+      <ChampsPdc partie={partie} d={partie === "salarie" ? { rqth: "non" } : {}} opco={opco} />
       <div className="plein" style={{ display: "grid", gap: 8 }}>
         {etat?.erreur && !etat.ajoute && <p className="message erreur" role="alert">{etat.erreur}</p>}
         <div className="barre">

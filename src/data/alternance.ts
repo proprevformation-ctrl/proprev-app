@@ -206,6 +206,7 @@ export const CHAMPS_CFA: Bloc[] = [
     { k: "suivi", l: "Modalités de suivi", requis: true },
     { k: "obtention", l: "Modalités d'obtention du titre", requis: true },
     { k: "tribunal", l: "Tribunal compétent (ville)", requis: true },
+    { k: "mediateur", l: "Médiateur de la consommation (nom, adresse, site)", aide: "Repris dans le contrat d'un particulier. Tout professionnel qui vend à des particuliers doit en avoir un.", max: 300 },
   ] },
   { titre: "Les factures", champs: [
     { k: "forme", l: "Forme, capital et RCS (ex. SAS au capital de … €, RCS …)", requis: true },

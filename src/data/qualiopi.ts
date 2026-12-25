@@ -9,7 +9,7 @@ export type Champ = {
   /** requis seulement si un autre champ a cette valeur */
   si?: [string, string];
 };
-export type Grille = { grille: string; l?: string; options: string[]; /** « bloc » : compétences du bloc choisi ; « competences » : toutes ; « blocs » : la liste des blocs */ lignes: string[] | "bloc" | "competences" | "blocs"; facultatif?: boolean };
+export type Grille = { grille: string; l?: string; options: string[]; /** « bloc » : compétences du bloc choisi ; « competences » : toutes ; « blocs » : la liste des blocs ; « objectifs » : ceux de la session ; « stagiaires » : le groupe */ lignes: string[] | "bloc" | "competences" | "blocs" | "objectifs" | "stagiaires"; facultatif?: boolean };
 export type Lignes = { lignes: string; l: string; colonnes: string[]; n: number };
 export type Bloc = { p: string } | { ul: string[] } | { info: [string, string][] } | { tab: string[][] } | Champ | Grille | Lignes;
 export type Section = { titre: string; /** qui remplit ; absent : texte pour tout le monde */ role?: Role; blocs: Bloc[] };
@@ -174,6 +174,26 @@ export const MODELES: Record<string, Modele> = {
       { titre: "Synthèse après l'entretien individuel", role: "proprev", blocs: [
         { k: "date", l: "Date de l'entretien", type: "date", requis: true }, { grille: "niveau", l: "Niveau de départ", options: ["À acquérir", "En partie", "Acquis"], lignes: "blocs" }, { grille: "parcours", l: "Adaptation du parcours", options: ["Aucune", "Renforcement", "Allègement"], lignes: "blocs" },
         ouvert("moyens", "Moyens prévus, rythme et durée", true), ouvert("besoins", "Besoins particuliers et aménagements décidés"),
+      ] },
+    ],
+  },
+  positionnement_court: {
+    nom: "Positionnement avant la formation", indicateurs: [8, 10], famille: "Avant la formation", quand: "2 jours avant le début, pour une formation sans blocs de compétences", pour: "apprenant", minutes: 5, parcours: { base: "debut", jours: -2 },
+    sections: [
+      { titre: "", blocs: [POUR_APPRENANT, { p: "Ce n'est pas un examen. Vos réponses servent au formateur à adapter la formation. 1 = je n'ai jamais fait, 2 = je l'ai déjà vu faire, 3 = je l'ai déjà fait avec de l'aide, 4 = je le fais seul." }] },
+      { titre: "Où en êtes-vous ?", role: "apprenant", blocs: [{ grille: "auto", l: "Objectifs de la formation", options: NOTE, lignes: "objectifs" }, ouvert("attentes", "Ce que vous attendez de cette formation", true), ouvert("besoins", "Un besoin particulier (accès, supports, rythme) ? Dites-le ici, ou contactez le référent handicap")] },
+      { titre: "Référent handicap", blocs: [{ p: "{ref_handicap}" }] },
+    ],
+  },
+  acquis: {
+    nom: "Évaluation des acquis du groupe", indicateurs: [11], famille: "Pendant la formation", quand: "Le dernier jour, une seule fiche pour tout le groupe", pour: "formateur", signent: ["formateur"], minutes: 3, parcours: { base: "fin", jours: 0 },
+    sections: [
+      { titre: "", blocs: [{ info: [["Formateur", "{formateur}"], ["Formation", "{formation}"], ["Session", "du {debut} au {fin}"]] }] },
+      { titre: "Objectifs évalués", blocs: [{ grille: "vises", options: [], lignes: "objectifs", facultatif: true }] },
+      { titre: "Vos résultats", role: "formateur", blocs: [
+        { k: "modalite", l: "Comment les acquis ont été évalués", type: "cases", options: ["Mise en situation", "Questionnaire ou QCM", "Exercices ou étude de cas", "Questions orales"], requis: true },
+        { grille: "resultats", l: "Stagiaire", options: ["Acquis", "Partiellement acquis", "Non acquis", "Absent"], lignes: "stagiaires" },
+        ouvert("remediation", "Points à reprendre, pour qui"),
       ] },
     ],
   },

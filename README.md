@@ -18,9 +18,11 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Vivier | Demandes reçues par les formulaires publics `/rejoindre/alternant`, `/rejoindre/entreprise` et `/rejoindre/formateur` ; un clic crée la fiche |
 | Dossiers et financements | Rangés par type, puis par promotion (OPCO puis session pour le PDC), à chaque étape ; calendrier du mois ou de l'année ; export Excel, PDF et agenda. Un dossier par financement, contrôles automatiques avant dépôt et avant facture, apprenants, tâches |
 | Demande PDC | Société, formation, financement et salariés selon la procédure ; convention créée en PDF et signée en ligne ; marche à suivre et valeurs à recopier pour chaque OPCO ; tâches de suivi après le dépôt ; feuilles d'émargement, certificats de réalisation et attestations sur les modèles PROPREV |
+| Particulier | Contrat de formation d'une personne qui paie elle-même (articles L.6353-3 à L.6353-7 du code du travail), avec délai et formulaire de rétractation, signé en ligne |
+| Dossiers automatiques | Un clic par dossier (PDC, société sans OPCO, particulier), puis tout s'enchaîne : document signé, session, convocation et programme, émargement, évaluations, certificats et attestations, envois, facture. L'écran ne montre que ce qui attend une personne ; pause à tout moment |
 | Formations et programmes | Catalogue : objectifs, durée et programme en PDF de chaque formation, repris dans les demandes PDC |
 | Alternance | Une demande pour un ou plusieurs alternants d'une même société, fiches à recopier sur l'espace de l'OPCO, puis chaque contrat de bout en bout : questionnaires en ligne de l'employeur et de l'apprenti (rappel toutes les 48 heures), contrôles, Cerfa 10103*14 et convention remplis, signatures l'une après l'autre, suivi du dépôt et de l'accord OPCO, échéancier au prorata, factures, certificats de réalisation, rupture et avoirs. Réservé à la direction et à la gestion |
-| Documents Qualiopi | 33 modèles classés par indicateur : création, envoi, remplissage en ligne par les apprenants, entreprises, formateurs et financeurs, signatures, rappels tous les 3 jours, parcours d'une session programmé en un clic, preuve d'envoi, archives figées, dépôt d'un zip existant, dossier d'audit à télécharger. Réservé à la direction et à la gestion |
+| Documents Qualiopi | 35 modèles classés par indicateur : création, envoi, remplissage en ligne par les apprenants, entreprises, formateurs et financeurs, signatures, rappels tous les 3 jours, parcours d'une session programmé en un clic, preuve d'envoi, archives figées, dépôt d'un zip existant, dossier d'audit à télécharger. Réservé à la direction et à la gestion |
 | Facturation | Numérotation unique FA-AAAA-NNN tirée par la base, visible seulement par direction et gestion |
 | Sessions et émargement | Une séance par demi-journée ; signature par QR code tournant, lien personnel par mail, appareil du formateur ou feuille papier scannée ; clôture figée ; feuille PDF avec preuves |
 | Espaces personnels | Lien propre à chaque apprenant et formateur : signer, tenir la séance, cours, documents (`/espace/…`, sans compte) |
@@ -67,6 +69,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 11. Alternance : exécuter `supabase/migrations/0070_alternance.sql` avant de déployer le code qui l'utilise, puis remplir l'écran Alternance > Identité du CFA (UAI, représentant, IBAN…).
 12. Demandes PDC : exécuter `supabase/migrations/0090_pdc.sql` avant de déployer le code qui l'utilise.
 13. Documents Qualiopi : exécuter `supabase/migrations/0080_qualiopi.sql` avant de déployer le code qui l'utilise, puis remplir l'écran Documents Qualiopi > Réglages (référents, signataire, horaires, blocs).
+14. Dossiers automatiques : exécuter `supabase/migrations/0100_suites.sql` avant de déployer le code qui l'utilise. Remplir une fois les référents (Documents Qualiopi > Réglages), l'IBAN, la forme juridique et le médiateur de la consommation (fiche de l'organisme), et ranger le règlement intérieur dans Archives.
 
 ## LinkedIn, Facebook et vivier
 

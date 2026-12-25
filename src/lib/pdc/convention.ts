@@ -6,7 +6,7 @@ import { dateFr } from "../format";
 import { nouveauPapier } from "./papier";
 import { adresseSociete, horaires, jours, lieu, nomModele, prix, type Salarie } from "./regles";
 
-const euros = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, " ");
+export const euros = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, " ");
 export const nb = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
 export const lignes = (t = "") => t.split(/\r?\n/).map((l) => l.trim().replace(/^[-•*]\s*/, "")).filter(Boolean);
 export const periode = (d: Donnees) => (d.debut === d.fin ? ["le ", [dateFr(d.debut)]] : ["du ", [dateFr(d.debut)], " au ", [dateFr(d.fin)]]) as (string | [string])[];

@@ -3,21 +3,21 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { Etat } from "@/components/FormEtat";
 import type { Donnees } from "@/data/alternance";
-import { LIBRE, MODELES, REGLAGES_ORGANISME, REGLAGES_SESSION, remplissentOuRecoivent, type Role } from "@/data/qualiopi";
+import { LIBRE, MODELES, REGLAGES_ORGANISME, REGLAGES_SESSION } from "@/data/qualiopi";
 import { moi, peutEcrire } from "@/lib/auth";
-import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
+import { aujourdhuiParis } from "@/lib/dates";
 import { champ, dateFr } from "@/lib/format";
 import { journaliser } from "@/lib/journal";
 import { inviter } from "@/lib/circuit";
 import { archiver, lirePieces, remettre } from "@/lib/qualiopi/archive";
-import { controlerReponses, emailValide, indicateursDuNom, lireBlocs, lireReponses, titreDuNom } from "@/lib/qualiopi/contenu";
-import { avancer, COLONNES_SESSION, contenu, infosSession, lireDocument, mailRemplir, nomApprenant, organismeDe, reglages, type SessionQ } from "@/lib/qualiopi/suivi";
+import { controlerReponses, emailValide, indicateursDuNom, lireReponses, titreDuNom } from "@/lib/qualiopi/contenu";
+import { avancer, COLONNES_SESSION, contenu, lireDocument, mailRemplir, type SessionQ } from "@/lib/qualiopi/suivi";
+import { creerUn, programmer, signataireDe, type Cible, type Personne } from "@/lib/qualiopi/parcours";
 import { empreinte } from "@/lib/signature";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServeur } from "@/lib/supabase/server";
 
 type Sb = Awaited<ReturnType<typeof supabaseServeur>>;
-type Personne = { nom: string | null; email: string | null };
 const UUID = /^[0-9a-f-]{36}$/i, EXTENSIONS = ["pdf", "docx", "xlsx", "pptx", "png", "jpg", "jpeg"];
 const uuid = (v: string | null) => (v && UUID.test(v) ? v : null);
 
@@ -35,39 +35,6 @@ async function essayer(f: () => Promise<Etat>): Promise<Etat> {
 }
 const rafraichir = (id?: string) => { revalidatePath("/qualiopi", "layout"); if (id) revalidatePath(`/qualiopi/${id}`); };
 
-/** Interlocuteur connu de l'entreprise : maître d'apprentissage du contrat, sinon un contact de la fiche. */
-async function contactEntreprise(sb: Sb, apprenantId: string | null, entrepriseId: string | null): Promise<Personne> {
-  if (apprenantId) {
-    const { data } = await sb.from("contrats_alternance").select("employeur").eq("apprenant_id", apprenantId).order("created_at", { ascending: false }).limit(1).maybeSingle();
-    const e = data?.employeur as Donnees | undefined;
-    if (e?.ma1_courriel) return { nom: [e.ma1_prenom, e.ma1_nom].filter(Boolean).join(" "), email: e.ma1_courriel };
-  }
-  if (!entrepriseId) return { nom: null, email: null };
-  const { data } = await sb.from("contacts").select("nom, email").eq("entreprise_id", entrepriseId).not("email", "is", null).order("created_at").limit(1).maybeSingle();
-  return data ?? { nom: null, email: null };
-}
-
-type Cible = { apprenant?: { id: string; nom: string; prenom: string | null; email: string | null; entreprise_id: string | null }; formateur?: { id: string; nom: string; email: string | null }; entreprise?: { id: string; nom: string }; saisi?: Personne };
-/** Crée un document et ses participants. Les adresses inconnues restent vides : l'écran du document les demande. */
-async function creerUn(sb: Sb, par: string, cle: string, o: { session: SessionQ | null; cible: Cible; bloc?: number | null; envoyerLe?: string | null; joints?: string[]; membres?: Personne[]; signataire: Personne }) {
-  const m = MODELES[cle], { apprenant: a, formateur: f, entreprise: e } = o.cible, qui = a ? nomApprenant(a) : f?.nom ?? e?.nom;
-  const formateur = f ?? o.session?.formateurs ?? null;
-  const personnes: Record<Role, () => Promise<Personne> | Personne> = {
-    apprenant: () => ({ nom: a ? nomApprenant(a) : null, email: a?.email ?? null }), representant: () => ({ nom: null, email: null }), entreprise: () => contactEntreprise(sb, a?.id ?? null, a?.entreprise_id ?? e?.id ?? null),
-    formateur: () => ({ nom: formateur?.nom ?? null, email: formateur?.email ?? null }), financeur: () => o.cible.saisi ?? { nom: null, email: null }, proprev: () => o.signataire,
-  };
-  const { data: d, error } = await sb.from("documents_qualiopi").insert({
-    modele: cle, titre: [m.nom + (o.bloc ? `, bloc ${o.bloc}` : ""), qui].filter(Boolean).join(" · "), indicateurs: m.indicateurs, session_id: o.session?.id ?? null, apprenant_id: a?.id ?? null, formateur_id: f?.id ?? null, entreprise_id: e?.id ?? null,
-    bloc: o.bloc ?? null, joints: o.joints ?? [], statut: o.envoyerLe ? "programme" : "brouillon", envoyer_le: o.envoyerLe ?? null, created_by: par,
-  }).select("id").single();
-  if (error) throw new Error(error.message);
-  const roles = remplissentOuRecoivent(m), lignes = [];
-  for (const [i, role] of roles.entries()) lignes.push({ document_id: d.id, role, ordre: 100 + i, ...(await personnes[role]()) });
-  (o.membres ?? []).forEach((p, i) => lignes.push({ document_id: d.id, role: `membre${i + 1}`, ordre: i + 1, ...p }));
-  const { error: e2 } = await sb.from("participants_qualiopi").insert(lignes);
-  if (e2) { await sb.from("documents_qualiopi").delete().eq("id", d.id); throw new Error(e2.message); }
-  return d.id as string;
-}
 /** « Prénom Nom ; e-mail », une personne par ligne. */
 function lireListe(t: string | null): Personne[] {
   return (t ?? "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -81,10 +48,6 @@ async function lireSession(sb: Sb, id: string | null) {
   const { data, error } = await sb.from("sessions").select(COLONNES_SESSION).eq("id", id).single();
   if (error) throw new Error(error.message);
   return data as unknown as SessionQ;
-}
-async function signataireDe(sb: Sb, s: SessionQ | null): Promise<Personne> {
-  const { infos } = reglages(await organismeDe(sb, s));
-  return { nom: infos.signataire_nom || null, email: infos.signataire_email || null };
 }
 /** Fait partir les documents tout de suite. Au-delà de douze, la suite part toute seule dans les minutes qui viennent. */
 async function lancer(ids: string[]) {
@@ -132,24 +95,8 @@ export async function creerDocuments(cle: string, sessionId: string | null, _: E
 export async function programmerParcours(sessionId: string, _: Etat, f: FormData): Promise<Etat> {
   return essayer(async () => {
     const { m, sb } = await gestion(), s = await lireSession(sb, uuid(sessionId));
-    if (!s?.date_debut || !s.date_fin) return { erreur: "Les dates de la session manquent." };
-    const { data: ins } = await sb.from("session_apprenants").select("apprenants(id, nom, prenom, email, entreprise_id)").eq("session_id", s.id);
-    const apprenants = (ins ?? []).map((x) => x.apprenants as unknown as NonNullable<Cible["apprenant"]>);
-    if (!apprenants.length) return { erreur: "Inscrivez d'abord les apprenants dans la session." };
-    const alternance = f.get("alternance") === "on", blocs = lireBlocs(infosSession(s).blocs, infosSession(s).rncp), jour = aujourdhuiParis();
-    const { data: deja } = await sb.from("documents_qualiopi").select("modele, apprenant_id, formateur_id").eq("session_id", s.id).neq("statut", "annule");
-    const signataire = await signataireDe(sb, s), passes: string[] = [];
-    let n = 0;
-    for (const [cle, x] of Object.entries(MODELES)) {
-      if (!x.parcours || (x.alternance && !alternance) || (cle === "positionnement" && !blocs.length)) continue;
-      const envoyerLe = ajouterJours(x.parcours.base === "debut" ? s.date_debut : s.date_fin, x.parcours.jours);
-      if (envoyerLe < jour) { passes.push(x.nom); continue; }
-      const cibles: Cible[] = x.pour === "formateur" ? (s.formateurs ? [{ formateur: s.formateurs }] : []) : apprenants.map((a) => ({ apprenant: a }));
-      for (const c of cibles) {
-        if (deja?.some((d) => d.modele === cle && (c.apprenant ? d.apprenant_id === c.apprenant.id : d.formateur_id === c.formateur!.id))) continue;
-        await creerUn(sb, m.id, cle, { session: s, cible: c, envoyerLe, signataire }); n++;
-      }
-    }
+    if (!s) return { erreur: "Session introuvable." };
+    const { n, passes } = await programmer(sb, m.id, s, { alternance: f.get("alternance") === "on" });
     await journaliser(sb, m.id, "document qualiopi", null, "parcours programmé", { session: s.id, nombre: n });
     rafraichir();
     return { message: `${n ? `${n} document(s) programmé(s) : chacun partira tout seul à sa date.` : "Rien à ajouter : tout est déjà programmé."}${passes.length ? `\nDate déjà passée, à envoyer à la main si besoin : ${passes.join(", ")}.` : ""}` };

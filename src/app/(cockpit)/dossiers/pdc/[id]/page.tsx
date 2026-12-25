@@ -9,9 +9,10 @@ import FormEtat from "@/components/FormEtat";
 import ResteAFaire, { type Reste } from "@/components/ResteAFaire";
 import type { Bloc, Donnees } from "@/data/alternance";
 import { opco } from "@/data/opco";
-import { BLOCS_DEMANDE, BLOCS_SALARIE, PORTAILS, RESULTATS } from "@/data/pdc";
+import SuiteAuto from "@/components/SuiteAuto";
+import { BLOCS_DEMANDE, blocsDemande, blocsStagiaire, client, PORTAILS, RESULTATS } from "@/data/pdc";
 import { nettoyerNir } from "@/lib/alternance/controles";
-import { circuits, signe } from "@/lib/alternance/dossier";
+import { circuitAccord, circuits, signe } from "@/lib/alternance/dossier";
 import { moi, peutEcrire } from "@/lib/auth";
 import { aujourdhuiParis } from "@/lib/dates";
 import { dateFr, dateHeureFr, euros } from "@/lib/format";
@@ -20,6 +21,8 @@ import { heuresEmargees, lireSession } from "@/lib/pdc/emargement";
 import { controlerDemande, demiJournees, heureFr, jours, lieu, nomSalarie, prix, type Controle } from "@/lib/pdc/regles";
 import { deposerProgramme } from "../../../formations/actions";
 import { lienSignature } from "@/lib/signature";
+import { ACCORDES } from "@/lib/suite/etapes";
+import { lireFaits } from "@/lib/suite/moteur";
 import { supabaseServeur } from "@/lib/supabase/server";
 import * as agir from "../actions";
 
@@ -52,6 +55,9 @@ function Signataires({ liste }: { liste: Signature[] }) {
   );
 }
 
+/** la signature en ligne et la facture créent des PDF et des mails */
+export const maxDuration = 60;
+
 export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/[id]">) {
   const { id } = await params;
   const m = await moi();
@@ -61,16 +67,20 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
   if (!data) notFound();
   const x = data as unknown as Demande, d = x.donnees, dossier = x.dossiers;
   const salaries = parOrdre(x.salaries_pdc);
-  const [{ data: signatures }, { data: connus }, session, { data: formateurs }] = await Promise.all([
+  const type = client(d), direct = type !== "opco", particulier = type === "particulier", doc = particulier ? "contrat" : "convention", Le = particulier ? "Le contrat" : "La convention", personnes = particulier ? "personne" : direct ? "stagiaire" : "salarié";
+  const [{ data: signatures }, { data: connus }, session, { data: formateurs }, faits, { data: memes }, { data: pieces }] = await Promise.all([
     sb.from("signatures").select("id, titre, statut, groupe, ordre, signataire_nom, signataire_email, jeton, signe_le, expire_le").eq("dossier_id", x.dossier_id).order("created_at", { ascending: false }).order("ordre"),
     dossier.entreprise_id ? sb.from("apprenants").select("id, nom, prenom").eq("entreprise_id", dossier.entreprise_id).order("nom").limit(500) : Promise.resolve({ data: [] }),
     lireSession(sb, dossier.session_id),
     sb.from("formateurs").select("id, nom").order("nom").limit(500),
+    lireFaits(sb, x.dossier_id),
+    d.debut && d.fin ? sb.from("sessions").select("id, intitule").eq("date_debut", d.debut).eq("date_fin", d.fin).order("intitule").limit(50) : Promise.resolve({ data: [] }),
+    sb.from("documents_qualiopi").select("id, titre").is("modele", null).eq("statut", "archive").or("titre.ilike.%glement%int%rieur%,titre.ilike.%livret%accueil%").order("archive_le", { ascending: false }).limit(12),
   ]);
-  const circuit = circuits(signatures ?? [], "convention"), depose = dossier.statut !== "a_preparer", fige = depose || !!circuit;
+  const circuit = circuitAccord(signatures ?? []), depose = dossier.statut !== "a_preparer", fige = depose || !!circuit;
   const formation = dossier.formations, liste = signatures ?? [], finSignee = { certificats: circuits(liste, "certificats"), attestations: circuits(liste, "attestations") };
   const { organisme: o, manques } = lireOrganisme(dossier.organismes), jour = aujourdhuiParis();
-  const controles = controlerDemande(d, salaries, manques, jour, !!formation?.programme), pour = (p: Controle["pour"]) => controles.filter((v) => v.pour === p);
+  const controles = controlerDemande(d, salaries, manques, jour, !!formation?.programme, fige), pour = (p: Controle["pour"]) => controles.filter((v) => v.pour === p);
   const prete = !pour("convention").some((v) => v.niveau === "bloquant"), depotPret = prete && !pour("depot").some((v) => v.niveau === "bloquant");
   const p = prix(d, salaries.length), n = jours(d), cible = opco(d.opco), portail = PORTAILS[d.opco];
   const autres = (connus ?? []).filter((a) => !salaries.some((s) => s.apprenant_id === a.id));
@@ -95,48 +105,52 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
   };
   const bloque = (p: Controle["pour"]) => regrouper(pour(p).filter((v) => v.niveau === "bloquant")), resteConvention = bloque("convention"), resteDepot = bloque("depot"), reste = [...resteConvention, ...resteDepot];
   const aSavoir = (p: Controle["pour"]) => pour(p).filter((v) => v.niveau === "attention" && !reste.some((r) => r.titre === v.titre));
+  const Doc = particulier ? "Contrat" : "Convention";
   const etapes = [
-    depose || !resteDemande.length ? e("demande", "Demande", "fait", "complète") : e("demande", "Demande", "reste", "à compléter"),
-    !salaries.length ? e("salaries", "Salariés", "reste", "à ajouter") : depose || !resteSalaries ? e("salaries", "Salariés", "fait", `${salaries.length} complet${salaries.length > 1 ? "s" : ""}`) : e("salaries", "Salariés", "reste", `${resteSalaries} à compléter`),
-    signe(circuit) ? e("convention", "Convention", "fait", "signée") : depose && !circuit ? e("convention", "Convention", "fait", "hors Cockpit") : circuit ? e("convention", "Convention", "reste", "signature en cours") : !reste.length ? e("convention", "Convention", "reste", "à faire signer") : e("convention", "Convention", "attente", "après 1 et 2"),
-    depose ? e("depot", "Dépôt", "fait", `le ${dateFr(dossier.date_depot)}`) : depotPret && signe(circuit) ? e("depot", "Dépôt", "reste", "à déposer") : e("depot", "Dépôt", "attente", "après la convention"),
-    attendues > 0 && signees === attendues ? e("emargement", "Émargement", "fait", "signé par tous") : finNotee ? e("emargement", "Émargement", "fait", "heures notées") : !depose ? e("emargement", "Émargement", "attente", "après le dépôt") : session ? e("emargement", "Émargement", d.debut && jour >= d.debut ? "reste" : "attente", `${signees} signature${signees > 1 ? "s" : ""} sur ${attendues}`) : e("emargement", "Émargement", "reste", "à préparer"),
+    depose || !resteDemande.length ? e("demande", particulier ? "Personne et formation" : "Demande", "fait", "complète") : e("demande", particulier ? "Personne et formation" : "Demande", "reste", "à compléter"),
+    ...(particulier ? [] : [!salaries.length ? e("salaries", "Salariés", "reste", "à ajouter") : depose || !resteSalaries ? e("salaries", "Salariés", "fait", `${salaries.length} complet${salaries.length > 1 ? "s" : ""}`) : e("salaries", "Salariés", "reste", `${resteSalaries} à compléter`)]),
+    signe(circuit) ? e("convention", Doc, "fait", "signé") : depose && !circuit ? e("convention", Doc, "fait", "hors Cockpit") : circuit ? e("convention", Doc, "reste", "signature en cours") : !reste.length ? e("convention", Doc, "reste", "à faire signer") : e("convention", Doc, "attente", "à compléter d'abord"),
+    ...(direct ? [] : [depose ? e("depot", "Dépôt", "fait", `le ${dateFr(dossier.date_depot)}`) : depotPret && signe(circuit) ? e("depot", "Dépôt", "reste", "à déposer") : e("depot", "Dépôt", "attente", "après la convention")]),
+    attendues > 0 && signees === attendues ? e("emargement", "Émargement", "fait", "signé par tous") : finNotee ? e("emargement", "Émargement", "fait", "heures notées") : !depose ? e("emargement", "Émargement", "attente", direct ? "après la signature" : "après le dépôt") : session ? e("emargement", "Émargement", d.debut && jour >= d.debut ? "reste" : "attente", `${signees} signature${signees > 1 ? "s" : ""} sur ${attendues}`) : e("emargement", "Émargement", "reste", "à préparer"),
     signe(finSignee.certificats) && signe(finSignee.attestations) ? e("fin", "Fin de formation", "fait", "documents signés") : !termine ? e("fin", "Fin de formation", "attente", d.fin ? `le ${dateFr(d.fin)}` : "après la formation") : e("fin", "Fin de formation", "reste", !finNotee ? "résultats à noter" : finFigee ? "signature en cours" : "à faire signer"),
   ];
+  // les parties sont numérotées dans l'ordre affiché : un particulier n'a ni liste de salariés ni dépôt
+  const rang = (id: string) => etapes.findIndex((y) => y.id === id) + 1;
   return (
     <>
       <div className="entete">
         <div>
-          <div className="surtitre"><Link href="/dossiers?type=pdc">PDC</Link> · {d.opco ?? "OPCO à préciser"}{dossier.numero_financeur && ` · dossier n° ${dossier.numero_financeur}`}</div>
-          <h1>{d.denomination ?? "Société à préciser"}</h1>
+          <div className="surtitre">{direct ? <><Link href={`/dossiers?type=${particulier ? "autofinancement" : "pdc"}`}>{particulier ? "Particulier" : "Société sans OPCO"}</Link> · paie elle-même</> : <><Link href="/dossiers?type=pdc">PDC</Link> · {d.opco ?? "OPCO à préciser"}</>}{dossier.numero_financeur && ` · dossier n° ${dossier.numero_financeur}`}</div>
+          <h1>{d.denomination ?? (particulier ? "Personne à préciser" : "Société à préciser")}</h1>
           <p>{d.intitule ?? "Formation à préciser"}{d.debut && ` · du ${dateFr(d.debut)} au ${dateFr(d.fin)}`}{p && ` · ${euros(p.total)} HT`}</p>
         </div>
         <div className="barre">
-          {!circuit && (prete ? <a className="bouton principal" href={`/dossiers/pdc/${id}/document/convention?telecharger=1`} target="_blank" rel="noopener">Télécharger la convention</a> : <a className="bouton" href="#convention">Convention : voir ce qui manque</a>)}
+          {!circuit && (prete ? <a className="bouton principal" href={`/dossiers/pdc/${id}/document/convention?telecharger=1`} target="_blank" rel="noopener">Télécharger {particulier ? "le contrat" : "la convention"}</a> : <a className="bouton" href="#convention">{Doc} : voir ce qui manque</a>)}
           <Link className="bouton" href={`/dossiers/${x.dossier_id}`}>Dossier, tâches et facture</Link>
         </div>
       </div>
       <BarreEtapes nom="Étapes de la demande" etapes={etapes} />
-      {fige && <p className="message alerte">{depose ? `Demande déposée le ${dateFr(dossier.date_depot)}.` : "La convention est signée ou en cours de signature."} Les informations sont figées.</p>}
+      {faits && <SuiteAuto f={faits} choix={{ formateurs: formateurs ?? [], sessions: memes ?? [], pieces: pieces ?? [] }} />}
+      {fige && <p className="message alerte">{depose && !direct ? `Demande déposée le ${dateFr(dossier.date_depot)}.` : `${Le} est signé${particulier ? "" : "e"} ou en cours de signature.`} Les informations sont figées.</p>}
 
       <section className="panneau" id="demande">
-        <h2>1. La demande</h2>
-        {fige ? <Recopier titre="Société, formation et financement" lignes={valeurs(BLOCS_DEMANDE, d)} />
-          : <FormEtat action={agir.enregistrerDemande.bind(null, id)} bouton="Enregistrer la demande" principal garder version={x.updated_at}><ChampsPdc partie="demande" d={d} dejaEnregistre={x.updated_at !== x.created_at} /></FormEtat>}
+        <h2>{rang("demande")}. {particulier ? "La personne et la formation" : "La demande"}</h2>
+        {fige ? <Recopier titre={particulier ? "Personne, formation et paiement" : "Société, formation et financement"} lignes={valeurs(blocsDemande(d), d)} />
+          : <FormEtat action={agir.enregistrerDemande.bind(null, id)} bouton="Enregistrer la demande" principal garder version={x.updated_at}><ChampsPdc partie={type} d={d} dejaEnregistre={x.updated_at !== x.created_at} /></FormEtat>}
         {formation && <div style={{ marginTop: 16 }} id="programme">
           <h3 className="sousTitre">Programme : {formation.intitule}</h3>
-          {formation.programme ? <p className="message ok">{formation.programme_nom}. Il est joint à la convention. <a href={`/formations/${formation.id}/programme`} target="_blank" rel="noopener">Voir le PDF</a> · <Link href={`/formations/${formation.id}`}>Fiche de la formation</Link></p>
+          {formation.programme ? <p className="message ok">{formation.programme_nom}. Il est joint {particulier ? "au contrat" : "à la convention"}. <a href={`/formations/${formation.id}/programme`} target="_blank" rel="noopener">Voir le PDF</a> · <Link href={`/formations/${formation.id}`}>Fiche de la formation</Link></p>
             : !fige && <FormEtat action={deposerProgramme.bind(null, formation.id)} bouton="Ranger le programme" version=""><label className="plein">Programme en PDF, à ajouter une seule fois par formation<input type="file" name="fichier" accept="application/pdf" required /></label></FormEtat>}
         </div>}
       </section>
 
-      <section className="panneau" id="salaries">
-        <h2>2. Les salariés ({salaries.length})</h2>
+      {!particulier && <section className="panneau" id="salaries">
+        <h2>{rang("salaries")}. Les salariés ({salaries.length})</h2>
         {salaries.map((s) => (
           <details key={s.id} className="post" id={`salarie-${s.id}`}>
             <summary><b>{nomSalarie(s.donnees)}</b> <span className={"pastille " + (incomplet(s) ? "warn" : "ok")}>{incomplet(s) ? "à compléter" : "complet"}</span></summary>
-            {fige ? <table><tbody>{valeurs(BLOCS_SALARIE, s.donnees).map(([l, v]) => <tr key={l}><td className="discret">{l}</td><td>{v}</td></tr>)}</tbody></table> : <>
-              <FormEtat action={agir.enregistrerSalarie.bind(null, id, s.id)} bouton="Enregistrer ce salarié" garder version={`${s.updated_at} ${d.opco}`}><ChampsPdc partie="salarie" d={s.donnees} opco={d.opco} dejaEnregistre /></FormEtat>
+            {fige ? <table><tbody>{valeurs(blocsStagiaire(d), s.donnees).map(([l, v]) => <tr key={l}><td className="discret">{l}</td><td>{v}</td></tr>)}</tbody></table> : <>
+              <FormEtat action={agir.enregistrerSalarie.bind(null, id, s.id)} bouton="Enregistrer ce salarié" garder version={`${s.updated_at} ${d.opco}`}><ChampsPdc partie={direct ? "stagiaire" : "salarie"} d={s.donnees} opco={d.opco} dejaEnregistre /></FormEtat>
               <form action={agir.retirerSalarie.bind(null, id, s.id)}><button className="bouton petit danger">Retirer de la demande</button></form>
             </>}
           </details>
@@ -148,17 +162,17 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
               <label className="plein">Salarié<select name="apprenant_id" defaultValue="" required><option value="">À choisir</option>{autres.map((a) => <option key={a.id} value={a.id}>{a.nom} {a.prenom}</option>)}</select></label>
             </FormEtat>
           </details>}
-          <AjoutSalaries action={agir.enregistrerSalarie.bind(null, id, null)} nb={salaries.length} opco={d.opco} dernier={dernier && { nom: nomSalarie(dernier.donnees), manque: controles.filter((v) => v.niveau === "bloquant" && v.titre === nomSalarie(dernier.donnees)).map((v) => v.detail) }} />
+          <AjoutSalaries action={agir.enregistrerSalarie.bind(null, id, null)} nb={salaries.length} partie={direct ? "stagiaire" : "salarie"} opco={d.opco} dernier={dernier && { nom: nomSalarie(dernier.donnees), manque: controles.filter((v) => v.niveau === "bloquant" && v.titre === nomSalarie(dernier.donnees)).map((v) => v.detail) }} />
         </>}
-      </section>
+      </section>}
 
       <section className="panneau" id="convention">
-        <h2>3. La convention {circuit && <span className={"pastille " + (signe(circuit) ? "ok" : "warn")}>{signe(circuit) ? "signée par tous" : "en cours de signature"}</span>}</h2>
-        {p && <p style={{ marginBottom: 10 }}>Prix : <b>{euros(p.total)} HT</b>{!p.forfait && <> ({d.tarif} € x {d.heures} h x {salaries.length} salarié{salaries.length > 1 ? "s" : ""}{p.frais ? `, plus ${euros(p.frais)} de frais` : ""})</>}{n && <>, {n} jour{n > 1 ? "s" : ""}</>}.</p>}
+        <h2>{rang("convention")}. {Le} {circuit && <span className={"pastille " + (signe(circuit) ? "ok" : "warn")}>{signe(circuit) ? "signé par tous" : "en cours de signature"}</span>}</h2>
+        {p && <p style={{ marginBottom: 10 }}>Prix : <b>{euros(p.total)} HT</b>{!p.forfait && <> ({d.tarif} € x {d.heures} h x {salaries.length} {personnes}{salaries.length > 1 ? "s" : ""}{p.frais ? `, plus ${euros(p.frais)} de frais` : ""})</>}{n && <>, {n} jour{n > 1 ? "s" : ""}</>}.</p>}
         {!fige && <div id="verification" style={{ display: "grid", gap: 8 }}>
-          {resteConvention.length > 0 && <ResteAFaire titre="Pour télécharger la convention, il manque :" liste={resteConvention} />}
+          {resteConvention.length > 0 && <ResteAFaire titre={`Pour télécharger ${particulier ? "le contrat" : "la convention"}, il manque :`} liste={resteConvention} />}
           {resteDepot.length > 0 && <ResteAFaire titre={`Pour valider et déposer la demande, il manque${resteConvention.length ? " aussi" : ""} :`} liste={resteDepot} />}
-          {!reste.length && <p className="message ok">Tout est vérifié : la demande est complète, vous pouvez faire signer la convention.</p>}
+          {!reste.length && <p className="message ok">Tout est vérifié : la demande est complète, vous pouvez {particulier ? "faire signer le contrat" : "faire signer la convention"}.</p>}
           {aSavoir("convention").length > 0 && <Alertes liste={aSavoir("convention")} />}
         </div>}
         {manques.length > 0 && <p className="discret" style={{ marginTop: 8 }}><Link href="/alternance/cfa">Compléter la fiche de l&apos;organisme</Link></p>}
@@ -166,23 +180,24 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
           <Signataires liste={circuit} />
           <div className="barre" style={{ marginTop: 10 }}>
             {/* même route que l'alternance : elle ne dépend que du groupe de signatures */}
-            <a className="bouton principal" href={`/alternance/${id}/signe/${circuit[0].groupe}`} target="_blank" rel="noopener">{signe(circuit) ? "Télécharger la convention signée" : "Voir la convention"}</a>
-            {!depose && <form action={agir.annulerSignature.bind(null, id, "convention")}><button className="bouton danger">Annuler la signature</button></form>}
+            <a className="bouton principal" href={`/alternance/${id}/signe/${circuit[0].groupe}`} target="_blank" rel="noopener">{signe(circuit) ? "Télécharger la version signée" : "Voir le document"}</a>
+            {(direct ? !signe(circuit) : !depose) && <form action={agir.annulerSignature.bind(null, id, "convention")}><button className="bouton danger">Annuler la signature</button></form>}
           </div>
         </> : <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
           <div className="barre">{prete ? <>
-            <a className="bouton principal" href={`/dossiers/pdc/${id}/document/convention?telecharger=1`} target="_blank" rel="noopener">Télécharger la convention (PDF)</a>
+            <a className="bouton principal" href={`/dossiers/pdc/${id}/document/convention?telecharger=1`} target="_blank" rel="noopener">Télécharger {doc === "contrat" ? "le contrat" : "la convention"} (PDF)</a>
             <a className="bouton" href={`/dossiers/pdc/${id}/document/convention`} target="_blank" rel="noopener">La voir à l&apos;écran</a>
-          </> : <><button className="bouton principal" disabled>Télécharger la convention (PDF)</button><span className="discret">S&apos;ouvre dès que la première liste ci-dessus est corrigée.</span></>}</div>
+          </> : <><button className="bouton principal" disabled>Télécharger {doc === "contrat" ? "le contrat" : "la convention"} (PDF)</button><span className="discret">S&apos;ouvre dès que la première liste ci-dessus est corrigée.</span></>}</div>
           {prete && !depose && <>
             {!reste.length && <FormEtat action={agir.faireSignerConvention.bind(null, id)} bouton="Faire signer en ligne" />}
-            <p className="discret">{reste.length > 0 && "Ce PDF sert à relire. La signature en ligne s'ouvrira quand tout sera corrigé. "}Relisez d&apos;abord le PDF. Le dirigeant de la société reçoit un lien par mail et signe, puis c&apos;est au tour de l&apos;organisme. Vous pouvez aussi imprimer le PDF pour une signature et un cachet sur papier. Ne signez jamais à la place de la société.</p>
+            <p className="discret">{reste.length > 0 && "Ce PDF sert à relire. La signature en ligne s'ouvrira quand tout sera corrigé. "}Relisez d&apos;abord le PDF. {particulier ? "La personne" : "Le dirigeant de la société"} reçoit un lien par mail et signe, puis c&apos;est au tour de l&apos;organisme. Vous pouvez aussi imprimer le PDF pour une signature sur papier. Ne signez jamais à la place du client.</p>
           </>}
+          {direct && prete && !depose && <FormEtat garder action={agir.noterAccord.bind(null, id)} bouton="Noter la signature sur papier"><label className="coche plein"><input type="checkbox" name="signee" /> Le document est signé sur papier par les deux parties</label></FormEtat>}
         </div>}
       </section>
 
-      <section className="panneau" id="depot">
-        <h2>4. Le dépôt à l&apos;OPCO</h2>
+      {!direct && <section className="panneau" id="depot">
+        <h2>{rang("depot")}. Le dépôt à l&apos;OPCO</h2>
         {!depose && <div style={{ display: "grid", gap: 8 }}>
           {reste.length > 0 && <p className="message erreur"><b>À ne pas déposer pour le moment.</b> <a href="#convention">Voir ce qui manque</a></p>}
           {aSavoir("depot").length > 0 && <Alertes liste={aSavoir("depot")} />}
@@ -199,8 +214,8 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
         <Recopier titre="Employeur" lignes={valeurs([BLOCS_DEMANDE[0]], d)} />
         <Recopier titre="Organisme de formation" lignes={([["Nom", o.denomination], ["SIRET", o.siret], ["N° de déclaration d'activité", o.nda], ["Certificat Qualiopi", dossier.organismes?.qualiopi], ["Adresse", [o.numero, o.voie, o.cp, o.commune].filter(Boolean).join(" ")]] as [string, string | null | undefined][]).filter((l): l is [string, string] => !!l[1])} />
         <Recopier titre="Formation et financement" lignes={[...valeurs([BLOCS_DEMANDE[2]], d).filter(([l]) => !l.startsWith("Lieu") && !l.startsWith("Adresse du lieu")), ["Lieu", lieu(d)] as [string, string], ...(n ? [["Durée en jours", String(n)] as [string, string]] : []), ...(p ? [["Coût pédagogique total HT", p.pedagogique.toFixed(2).replace(".", ",")], ["Frais annexes", p.frais.toFixed(2).replace(".", ",")]] as [string, string][] : []), ["Subrogation", d.subrogation === "oui" ? "Oui" : "Non"]]} />
-        {salaries.map((s, i) => <Recopier key={s.id} titre={`Salarié ${i + 1} : ${nomSalarie(s.donnees)}`} lignes={valeurs(BLOCS_SALARIE, s.donnees)} />)}
-        {depose ? <p className="message ok" style={{ marginTop: 14 }}>Déposé le {dateFr(dossier.date_depot)}. La suite (accord, facture) se note dans le <Link href={`/dossiers/${x.dossier_id}`}>dossier</Link>.</p> : <div style={{ marginTop: 14 }}>
+        {salaries.map((s, i) => <Recopier key={s.id} titre={`Salarié ${i + 1} : ${nomSalarie(s.donnees)}`} lignes={valeurs(blocsStagiaire(d), s.donnees)} />)}
+        {depose ? <p className="message ok" style={{ marginTop: 14 }}>Déposé le {dateFr(dossier.date_depot)}. {dossier.montant_accorde != null && `Accordé : ${euros(dossier.montant_accorde)}.`}</p> : <div style={{ marginTop: 14 }}>
           <h3 className="sousTitre">C&apos;est déposé ?</h3>
           <FormEtat garder action={agir.noterDepotPdc.bind(null, id)} bouton="Noter le dépôt" principal={depotPret && !!signe(circuit)}>
             <label>Date du dépôt<input name="date_depot" type="date" required defaultValue={jour} max={jour} /></label>
@@ -208,12 +223,20 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
             <label className="coche plein"><input type="checkbox" name="signee" defaultChecked={signe(circuit)} /> La convention est signée par les deux parties, ou l&apos;OPCO a accepté un devis</label>
           </FormEtat>
         </div>}
-      </section>
+        {["depose", "en_analyse"].includes(dossier.statut) && <div style={{ marginTop: 14 }}>
+          <h3 className="sousTitre">L&apos;OPCO a répondu ?</h3>
+          <FormEtat garder action={agir.noterAccord.bind(null, id)} bouton="Noter la réponse" principal>
+            <label>Réponse<select name="reponse" defaultValue="accorde"><option value="accorde">Accordé</option><option value="refuse">Refusé</option></select></label>
+            <label>Montant accordé (€ HT)<input name="montant" inputMode="decimal" defaultValue={p ? String(p.total).replace(".", ",") : ""} /></label>
+            <label>N° de dossier de l&apos;OPCO<input name="numero" defaultValue={dossier.numero_financeur ?? ""} /></label>
+          </FormEtat>
+        </div>}
+      </section>}
 
       <section className="panneau" id="emargement">
-        <h2>5. Pendant la formation : l&apos;émargement</h2>
+        <h2>{rang("emargement")}. Pendant la formation : l&apos;émargement</h2>
         {!prete || !seances ? <p className="discret">Les feuilles seront prêtes dès que la demande et les salariés seront complets.</p> : <>
-          {!["accorde", "realise", "facture", "paye"].includes(dossier.statut) && <p className="message alerte">L&apos;accord de l&apos;OPCO n&apos;est pas encore noté dans le dossier. Attendez-le avant de commencer la formation.</p>}
+          {!direct && !ACCORDES.includes(dossier.statut) && <p className="message alerte">L&apos;accord de l&apos;OPCO n&apos;est pas encore noté dans le dossier. Attendez-le avant de commencer la formation.</p>}
           {session && cle(session.seances) !== cle(seances) && <p className="message alerte" style={{ marginTop: 8 }}>Les demi-journées de la session ne sont pas celles de la demande. Corrigez-les dans la session, ou prévenez l&apos;OPCO si les dates ont changé.</p>}
           <table style={{ margin: "10px 0" }}><thead><tr><th>Date</th><th>Demi-journée</th>{session && <th>Signatures</th>}</tr></thead><tbody>{(session?.seances ?? seances).map((s, i) => (
             <tr key={i}><td>{dateFr(s.date)}</td><td>{heureFr(s.debut)} à {heureFr(s.fin)}</td>{session && <td>{session.seances[i].emargements.filter((e) => salaries.some((y) => y.apprenant_id === e.apprenant_id)).length} sur {salaries.length}{session.seances[i].emargements.some((e) => e.formateur_id) ? ", formateur signé" : ""}</td>}</tr>
@@ -237,8 +260,8 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
       </section>
 
       <section className="panneau" id="fin">
-        <h2>6. Fin de formation : certificats et attestations</h2>
-        {!termine || !prete ? <p className="discret">À remplir{d.fin ? ` à partir du ${dateFr(d.fin)}` : ""}, quand la formation est terminée : un certificat de réalisation et une attestation par salarié.</p> : <>
+        <h2>{rang("fin")}. Fin de formation : certificats et attestations</h2>
+        {!termine || !prete ? <p className="discret">À remplir{d.fin ? ` à partir du ${dateFr(d.fin)}` : ""}, quand la formation est terminée : un certificat de réalisation et une attestation par {personnes}.</p> : <>
           {finFigee ? <p className="message alerte">Les documents sont signés ou en cours de signature : les heures et les résultats sont figés.</p>
             : <FormEtat action={agir.enregistrerFin.bind(null, id)} bouton="Enregistrer" principal={!finNotee} version={JSON.stringify(salaries.map((s) => s.fin))}>
               {salaries.map((s) => { const e = heuresEmargees(session, s.apprenant_id); return (

@@ -63,13 +63,15 @@ export const modifiable = (c: { dossiers: Pick<Ligne["dossiers"], "statut" | "si
 export const nomApprenti = (a: Donnees) => [a.prenom, a.nom].filter(Boolean).join(" ") || "Apprenti à préciser";
 
 // ---------- Signatures ----------
-export const TITRES = { cerfa: "Contrat d'apprentissage", convention: "Convention de formation", certificats: "Certificats de réalisation", attestations: "Attestations de formation" } as const;
+export const TITRES = { cerfa: "Contrat d'apprentissage", convention: "Convention de formation", certificats: "Certificats de réalisation", attestations: "Attestations de formation", contrat: "Contrat de formation professionnelle" } as const;
 /** Demandes de signature encore valables pour un document (aucune annulée). */
 export function circuits<S extends { titre: string; statut: string; groupe: string | null }>(signatures: S[], doc: keyof typeof TITRES) {
   const g = new Map<string, S[]>();
   for (const s of signatures) if (s.groupe && s.titre.startsWith(TITRES[doc])) g.set(s.groupe, [...(g.get(s.groupe) ?? []), s]);
   return [...g.values()].find((l) => l.every((s) => s.statut !== "annule")) ?? null;
 }
+/** Convention avec une société, ou contrat avec un particulier : le document qui engage le client. */
+export const circuitAccord = <S extends { titre: string; statut: string; groupe: string | null }>(l: S[]) => circuits(l, "convention") ?? circuits(l, "contrat");
 export const signe = (l: { statut: string }[] | null) => !!l && l.every((s) => s.statut === "signe");
 
 /** Où en est le contrat, et ce qu'il faut faire maintenant. */
