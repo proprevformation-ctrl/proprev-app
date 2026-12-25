@@ -1,8 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Dossier, Filtres } from "./classement";
+import { ETAPES, type Dossier, type Filtres } from "./classement";
 import { aujourdhuiParis } from "./dates";
-import { STATUTS_DOSSIER, TYPES_DOSSIER } from "./format";
+import { TYPES_DOSSIER } from "./format";
 
 /** Tous les dossiers que la personne connectée peut lire, avec de quoi les classer. */
 export async function lireDossiers(sb: SupabaseClient): Promise<Dossier[]> {
@@ -20,13 +20,17 @@ export async function lireDossiers(sb: SupabaseClient): Promise<Dossier[]> {
 type Params = Record<string, string | string[] | undefined>;
 export type Vue = "liste" | "mois" | "annee";
 
-/** Filtres, vue et mois lus dans l'adresse ; une valeur inconnue est ignorée. */
+/**
+ * Filtres, vue et mois lus dans l'adresse ; une valeur inconnue est ignorée.
+ * Sans étape choisie, la liste montre les dossiers en cours. Une recherche, un sous-dossier ou le calendrier montrent tout.
+ */
 export function lireParametres(p: Params): { f: Filtres; vue: Vue; mois: string } {
   const t = (k: string) => { const v = p[k]; return typeof v === "string" && v.trim() ? v.trim() : undefined; };
   const statut = t("statut"), type = t("type"), vue = t("vue"), mois = t("mois");
+  const q = t("q"), groupe = t("groupe"), calendrier = vue === "mois" || vue === "annee";
   return {
-    f: { statut: statut && Object.hasOwn(STATUTS_DOSSIER, statut) ? statut : undefined, type: type && Object.hasOwn(TYPES_DOSSIER, type) ? type : undefined, q: t("q"), groupe: t("groupe") },
-    vue: vue === "mois" || vue === "annee" ? vue : "liste",
+    f: { statut: statut && Object.hasOwn(ETAPES, statut) ? statut : q || groupe || calendrier ? "tous" : "en_cours", type: type && Object.hasOwn(TYPES_DOSSIER, type) ? type : undefined, q, groupe },
+    vue: calendrier ? vue : "liste",
     mois: mois && /^20\d\d-(0[1-9]|1[0-2])$/.test(mois) ? mois : aujourdhuiParis().slice(0, 7),
   };
 }

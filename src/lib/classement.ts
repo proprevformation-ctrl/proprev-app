@@ -14,11 +14,17 @@ export type Dossier = {
 export type Promotion = { cle: string; nom: string; type: string; debut: string | null; fin: string | null; dossiers: Dossier[] };
 export type Groupe = { cle: string; nom: string; debut: string | null; fin: string | null; promotions: Promotion[]; nb: number };
 export type Classe = { type: string; nom: string; parOpco: boolean; groupes: Groupe[]; nb: number; personnes: number };
+/** `statut` : un statut de dossier, « en_cours » (ni payé, ni refusé, ni annulé) ou « tous ». */
 export type Filtres = { statut?: string; type?: string; q?: string; groupe?: string };
 
 export const TYPES_ORDRE = ["alternance", "contrat_pro", "pdc", ...Object.keys(TYPES_DOSSIER).filter((t) => !["alternance", "contrat_pro", "pdc"].includes(t))];
 export const NOMS_TYPES: Record<string, string> = { ...TYPES_DOSSIER, alternance: "Contrats d'apprentissage", contrat_pro: "Contrats de professionnalisation" };
 const STATUTS_ORDRE = Object.keys(STATUTS_DOSSIER);
+/** Dossiers terminés : rangés hors de la vue de tous les jours, toujours visibles dans « Tous ». */
+export const CLOS = ["paye", "refuse", "annule"];
+/** Étapes proposées en haut de la liste. */
+export const ETAPES: Record<string, string> = { en_cours: "En cours", ...STATUTS_DOSSIER, tous: "Tous" };
+export const aEtape = (d: Pick<Dossier, "statut">, etape = "tous") => etape === "tous" || (etape === "en_cours" ? !CLOS.includes(d.statut) : d.statut === etape);
 /** Types rangés par financeur d'abord : les sessions courtes d'une même branche se suivent ensemble. */
 const PAR_OPCO = ["pdc"];
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -46,7 +52,7 @@ const cleOpco = (d: Dossier) => `${d.type}-opco-${simple(nomOpco(d)).replace(/[^
 export function filtrer(dossiers: Dossier[], f: Filtres) {
   const mots = simple(f.q ?? "").split(/\s+/).filter(Boolean);
   return dossiers.filter((d) => {
-    if (f.statut && d.statut !== f.statut) return false;
+    if (!aEtape(d, f.statut)) return false;
     if (f.type && d.type !== f.type) return false;
     if (f.groupe && promotionDe(d).cle !== f.groupe && !(PAR_OPCO.includes(d.type) && cleOpco(d) === f.groupe)) return false;
     if (!mots.length) return true;
