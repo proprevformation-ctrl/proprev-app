@@ -70,6 +70,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 12. Demandes PDC : exécuter `supabase/migrations/0090_pdc.sql` avant de déployer le code qui l'utilise.
 13. Documents Qualiopi : exécuter `supabase/migrations/0080_qualiopi.sql` avant de déployer le code qui l'utilise, puis remplir l'écran Documents Qualiopi > Réglages (référents, signataire, horaires, blocs).
 14. Dossiers automatiques : exécuter `supabase/migrations/0100_suites.sql` avant de déployer le code qui l'utilise. Remplir une fois les référents (Documents Qualiopi > Réglages), l'IBAN, la forme juridique et le médiateur de la consommation (fiche de l'organisme), et ranger le règlement intérieur dans Archives.
+15. Réponses des financeurs : exécuter `supabase/migrations/0110_messages_financeurs.sql` avant de déployer le code qui l'utilise. La lecture se sert de la même boîte Gmail et du même mot de passe d'application que l'envoi.
 
 ## LinkedIn, Facebook et vivier
 

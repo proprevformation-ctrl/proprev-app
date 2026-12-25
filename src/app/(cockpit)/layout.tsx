@@ -15,7 +15,7 @@ export default async function CockpitLayout({ children }: LayoutProps<"/">) {
     { href: "/communication", label: "LinkedIn et Facebook" },
     { groupe: "Formation" },
     { href: "/dossiers", label: "Dossiers et financements" },
-    ...(peutEcrire(m.role, "tout") ? [{ href: "/automatique", label: "Dossiers automatiques" }, { href: "/alternance", label: "Alternance" }] : []),
+    ...(peutEcrire(m.role, "tout") ? [{ href: "/financeurs", label: "Réponses des financeurs" }, { href: "/automatique", label: "Dossiers automatiques" }, { href: "/alternance", label: "Alternance" }] : []),
     { href: "/sessions", label: "Sessions et émargement" },
     ...(peutEcrire(m.role, "tout") ? [{ href: "/qualiopi", label: "Documents Qualiopi" }] : []),
     { href: "/formateurs", label: "Formateurs" },
