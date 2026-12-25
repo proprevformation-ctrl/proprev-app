@@ -176,3 +176,55 @@ label.bouton:focus-within { outline: 2px solid var(--accent); outline-offset: 2p
 .etapes li[aria-current] { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
 .panneau > details + details { margin-top: 10px; }
 .sousTitre { font-size: 1rem; margin: 14px 0 8px; }
+
+/* Dossiers classés et calendrier */
+.t-alternance { --t: var(--ok); --t-fond: var(--ok-soft); }
+.t-contrat_pro { --t: var(--info); --t-fond: var(--info-soft); }
+.t-pdc { --t: var(--warn); --t-fond: var(--warn-soft); }
+.t-autre, .t-cpf, .t-poei, .t-afpr, .t-agefice, .t-faf, .t-autofinancement { --t: var(--muted); --t-fond: var(--line); }
+.kpi.type { border-left: 4px solid var(--t); }
+.kpi.type b { color: var(--t); }
+.kpi.type[aria-current] { background: var(--t-fond); border-color: var(--t); }
+.kpi.type[aria-current] span { color: var(--ink); }
+.onglets { display: flex; flex-wrap: wrap; gap: 4px; }
+.onglets a { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; font-size: .9rem; }
+.onglets a:hover { border-color: var(--accent); }
+.onglets a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.onglets small { opacity: .75; font-variant-numeric: tabular-nums; }
+.vues a { border-radius: 6px; }
+.droite { margin-left: auto; }
+.classe { display: grid; gap: 10px; min-width: 0; }
+.classe > h2 { border-left: 4px solid var(--t); padding-left: 10px; }
+.classe > h2 small { font-weight: 400; font-size: .86rem; color: var(--muted); }
+.groupe > summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; }
+.groupe > summary > span:first-child { flex: 1 1 260px; }
+.groupe > summary::before { content: "▸"; color: var(--muted); }
+.groupe[open] > summary::before { content: "▾"; }
+.groupe[open] > summary { border-bottom: 1px solid var(--line); }
+.groupe tr.session th { text-transform: none; letter-spacing: 0; font-size: .88rem; color: var(--ink); }
+.groupe tbody:not(:last-child) tr:last-child td { border-bottom: 1px solid var(--line); }
+.moisChoisi h2 { min-width: 9em; text-align: center; }
+.moisChoisi h2::first-letter { text-transform: uppercase; }
+.legende { display: flex; flex-wrap: wrap; gap: 6px; }
+.legende span { background: var(--t-fond); color: var(--t); border-radius: 4px; padding: 2px 10px; font-size: .82rem; font-weight: 600; }
+.calendrier { min-width: 700px; }
+.calendrier .jours, .semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.calendrier .jours b { padding: 6px 8px; font-size: .78rem; color: var(--muted); background: var(--sunk); }
+.semaine { grid-template-rows: 26px; grid-auto-rows: 25px; min-height: 92px; padding-bottom: 6px; border-top: 1px solid var(--line); position: relative; }
+.jour { grid-row: 1; padding: 3px 8px; font-size: .82rem; font-weight: 600; }
+.jour.dehors { color: var(--muted); font-weight: 400; }
+.jour.auj span { background: var(--accent); color: var(--accent-ink); border-radius: 99px; padding: 1px 7px; }
+.bande { background: var(--t-fond); color: var(--t); border-left: 3px solid var(--t); margin: 0 3px 3px; padding: 1px 6px; border-radius: 4px; font-size: .78rem; font-weight: 600; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bande:hover { text-decoration: underline; }
+.bande.suite { margin-left: 0; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.bande.continue { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.frise { min-width: 760px; }
+.frise .rang { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.frise .rang:last-child { border-bottom: 0; }
+.frise a.rang:hover { background: var(--sunk); }
+.frise .rang > span { padding: 6px 12px; font-size: .86rem; }
+.frise small { display: block; color: var(--muted); }
+.frise .mois { display: grid; grid-template-columns: repeat(12, 1fr); background: var(--sunk); }
+.frise .mois b { padding: 6px 4px; font-size: .74rem; color: var(--muted); border-left: 1px solid var(--line); }
+.piste { position: relative; align-self: stretch; min-height: 34px; background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px calc(100% / 12)); }
+.piste i { position: absolute; top: 8px; bottom: 8px; min-width: 5px; background: var(--t); border-radius: 4px; }

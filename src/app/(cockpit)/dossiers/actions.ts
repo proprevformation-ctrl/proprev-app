@@ -13,6 +13,7 @@ function valeurs(f: FormData) {
     reference: champ(f, "reference"),
     organisme_id: champ(f, "organisme_id"),
     entreprise_id: champ(f, "entreprise_id"),
+    session_id: champ(f, "session_id"),
     type: champ(f, "type") ?? "pdc",
     financeur: champ(f, "financeur"),
     numero_financeur: champ(f, "numero_financeur"),
