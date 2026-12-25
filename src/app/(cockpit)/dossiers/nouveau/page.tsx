@@ -1,9 +1,12 @@
 import Link from "next/link";
+import Alternants from "@/components/Alternants";
 import ChampsDossier from "@/components/ChampsDossier";
 import FormEtat from "@/components/FormEtat";
+import { OPCOS, opco } from "@/data/opco";
 import { moi, peutEcrire } from "@/lib/auth";
 import { TYPES_DOSSIER } from "@/lib/format";
 import { supabaseServeur } from "@/lib/supabase/server";
+import { creerContrats } from "../../alternance/actions";
 import { creerDossier } from "../actions";
 import { commencerDemande } from "../pdc/actions";
 
@@ -48,6 +51,34 @@ export default async function NouveauDossier({ searchParams }: PageProps<"/dossi
     );
   }
 
+  if (type === "alternance") {
+    const [{ data: entreprises }, { data: organismes }, { data: formations }] = await Promise.all([
+      sb.from("entreprises").select("id, nom, siret, opco").order("nom").limit(1000),
+      sb.from("organismes").select("id, nom").order("nom"),
+      sb.from("formations").select("intitule").order("intitule").limit(1000),
+    ]);
+    const choisie = entreprises?.find((e) => e.id === entreprise);
+    return (
+      <>
+        <div className="entete"><div><div className="surtitre">Nouveau dossier</div><h1>Contrat d&apos;apprentissage</h1><p>Une société, une formation, et tous les alternants qu&apos;elle embauche. Vous ne saisissez l&apos;employeur et la formation qu&apos;une fois.</p></div>{retour}</div>
+        <section className="panneau">
+          <FormEtat action={creerContrats} bouton="Commencer la demande" principal>
+            <label>Société *<input name="entreprise" list="entreprises" required defaultValue={choisie?.nom} /></label>
+            <datalist id="entreprises">{(entreprises ?? []).map((e) => <option key={e.id} value={e.nom} />)}</datalist>
+            <label>SIRET (remplit l&apos;adresse et le code APE tout seul)<input name="siret" inputMode="numeric" maxLength={18} defaultValue={choisie?.siret ?? ""} /></label>
+            <label>OPCO de la société<select name="opco" defaultValue={opco(choisie?.opco)?.nom ?? ""}><option value="">À préciser</option>{OPCOS.map((o) => <option key={o.nom}>{o.nom}</option>)}</select></label>
+            <label>Organisme<select name="organisme_id" defaultValue={organismes?.find((o) => /proprev/i.test(o.nom))?.id ?? ""}>{(organismes ?? []).map((o) => <option key={o.id} value={o.id}>{o.nom}</option>)}</select></label>
+            <label className="plein">Formation *<input name="formation" list="formations" required /><small className="discret">Si elle a déjà servi à un contrat, son code RNCP, ses heures et son prix sont repris.</small></label>
+            <datalist id="formations">{(formations ?? []).map((x) => <option key={x.intitule} value={x.intitule} />)}</datalist>
+            <label>Début du contrat *<input name="debut" type="date" required /></label>
+            <label>Fin du contrat *<input name="fin" type="date" required /></label>
+            <Alternants />
+          </FormEtat>
+        </section>
+      </>
+    );
+  }
+
   if (type === "contrat_pro") return (
     <>
       <div className="entete"><div><div className="surtitre">Nouveau dossier</div><h1>Contrat pro (contrat de professionnalisation)</h1></div>{retour}</div>
@@ -81,7 +112,7 @@ export default async function NouveauDossier({ searchParams }: PageProps<"/dossi
       {complet ? <>
         <nav className="choixDossier" aria-label="Type de demande">
           <Link className="panneau fiche t-pdc" href={vers("pdc")}><h2>PDC</h2><b>(plan de développement de compétences)</b><span className="discret">Former des salariés. Vous remplissez la demande et la convention sort toute faite.</span></Link>
-          <Link className="panneau fiche t-alternance" href="/alternance"><h2>Contrat d&apos;apprentissage</h2><b>(alternance au CFA)</b><span className="discret">Questionnaires, Cerfa, convention, signatures et échéancier.</span></Link>
+          <Link className="panneau fiche t-alternance" href={vers("alternance")}><h2>Contrat d&apos;apprentissage</h2><b>(alternance au CFA)</b><span className="discret">Un ou plusieurs alternants pour une société. Questionnaires, Cerfa, convention, signatures et échéancier.</span></Link>
           <Link className="panneau fiche t-contrat_pro" href={vers("contrat_pro")}><h2>Contrat pro</h2><b>(contrat de professionnalisation)</b><span className="discret">Croquis : la demande complète sera construite avec votre procédure.</span></Link>
         </nav>
         <p className="discret">CPF, POEI, AGEFICE, FAF ou autofinancement : <Link href={vers("autre")}>créer un autre dossier</Link>.</p>

@@ -8,7 +8,7 @@ import { BLOCS, NOTICE, PARTIES, type Partie } from "@/data/alternance";
 import { opco, OPCOS } from "@/data/opco";
 import { financement, limiteDepot, nombre, periodesRemuneration, salaireEmbauche } from "@/lib/alternance/calculs";
 import { controlerContrat, manques as champsManquants } from "@/lib/alternance/controles";
-import { circuits, COLONNES, etape, lienQuestionnaire, lireCfa, nomApprenti, RELANCES_MAX, signe, type Ligne } from "@/lib/alternance/dossier";
+import { circuits, COLONNES, etape, lienQuestionnaire, lireCfa, modifiable, nomApprenti, RELANCES_MAX, signe, type Ligne } from "@/lib/alternance/dossier";
 import { moi, peutEcrire } from "@/lib/auth";
 import { aujourdhuiParis } from "@/lib/dates";
 import { dateFr, dateHeureFr, euros } from "@/lib/format";
@@ -29,12 +29,15 @@ export default async function FicheContrat({ params }: PageProps<"/alternance/[i
   const { data } = await sb.from("contrats_alternance").select(COLONNES).eq("id", id).maybeSingle();
   if (!data) notFound();
   const c = data as unknown as Ligne, d = c.dossiers, jour = aujourdhuiParis();
-  const [{ data: sg }, { data: organismes }] = await Promise.all([
+  const [{ data: sg }, { data: organismes }, { data: voisins }] = await Promise.all([
     sb.from("signatures").select("id, titre, statut, groupe, ordre, signataire_nom, signataire_email, jeton, signe_le, fichier_signe, expire_le").eq("dossier_id", c.dossier_id).order("created_at", { ascending: false }).order("ordre"),
     sb.from("organismes").select("id, nom").order("nom"),
+    d.entreprise_id ? sb.from("contrats_alternance").select(COLONNES).eq("dossiers.entreprise_id", d.entreprise_id).neq("id", id) : Promise.resolve({ data: [] }),
   ]);
+  const autres = ((voisins ?? []) as unknown as Ligne[]).filter((o) => !o.rupture_le && !["annule", "refuse"].includes(o.dossiers.statut));
+  const aRecopier = { employeur: autres.filter(modifiable).length, formation: autres.filter((o) => modifiable(o) && o.dossiers.formation_id === d.formation_id).length } as Partial<Record<Partie, number>>;
   const { cfa, manques } = lireCfa(d.organismes);
-  const verdicts = controlerContrat(c, cfa, manques, jour, d.statut !== "a_preparer");
+  const verdicts = controlerContrat(c, cfa, manques, jour, d.statut !== "a_preparer", autres);
   if (!d.financeur) verdicts.push({ niveau: "attention", titre: "OPCO à préciser", detail: "Choisissez l'OPCO de l'employeur : il figure dans la convention et sur les factures." });
   const bloquants = verdicts.filter((v) => v.niveau === "bloquant");
   const limite = c.contrat.debut ? limiteDepot(c.contrat.debut) : null, e = etape(c, jour, limite, d.statut !== "a_preparer" || !bloquants.length);
@@ -53,7 +56,7 @@ export default async function FicheContrat({ params }: PageProps<"/alternance/[i
           <h1>{nomApprenti(c.apprenti)}</h1>
           <p>{c.employeur.denomination ?? "Employeur à préciser"} · {c.formation.intitule ?? "Formation à préciser"} · du {dateFr(c.contrat.debut)} au {dateFr(c.contrat.fin)}</p>
         </div>
-        <div className="barre"><Link className="bouton" href={`/dossiers/${d.id}`}>Dossier, tâches et mails</Link></div>
+        <div className="barre">{d.entreprise_id && <Link className="bouton" href={`/alternance/societe/${d.entreprise_id}`}>{autres.length ? `Demande de la société (${autres.length + 1} alternants)` : "Fiche de demande"}</Link>}<Link className="bouton" href={`/dossiers/${d.id}`}>Dossier, tâches et mails</Link></div>
       </div>
       <ol className="etapes" aria-label="Étapes du contrat">{ETAPES.map((t, i) => <li key={t} className={e.n > i + 1 && e.n < 9 ? "fait" : ""} aria-current={e.n === i + 1 ? "step" : undefined}>{i + 1}. {t}</li>)}</ol>
       <p className={"message " + (e.urgent ? "erreur" : "ok")}><b>À faire maintenant :</b> {e.action}{/[.!?]$/.test(e.action) ? "" : "."}</p>
@@ -87,7 +90,7 @@ export default async function FicheContrat({ params }: PageProps<"/alternance/[i
                 const v = c[p][x.k], texte = x.type === "date" ? dateFr(v) : x.options?.[v] ?? v;
                 return <tr key={x.k}><td className="discret">{x.l}</td><td>{texte}</td><td className="n"><Copier texte={texte} nom={x.l} /></td></tr>;
               }))}</tbody></table>
-            ) : <FormEtat action={agir.enregistrerPartie.bind(null, id, p)} bouton="Enregistrer" principal version={c.updated_at}><ChampsAlternance blocs={BLOCS[p]} d={c[p]} /></FormEtat>}
+            ) : <FormEtat action={agir.enregistrerPartie.bind(null, id, p)} bouton="Enregistrer" principal version={c.updated_at}><ChampsAlternance blocs={BLOCS[p]} d={c[p]} />{!!aRecopier[p] && <label className="coche plein"><input type="checkbox" name="aussi" defaultChecked /> Enregistrer aussi pour {aRecopier[p] === 1 ? "l'autre alternant" : `les ${aRecopier[p]} autres alternants`} de cette société</label>}</FormEtat>}
           </details>
         ))}
         {!depose && <details className="post"><summary><b>OPCO et organisme</b></summary>

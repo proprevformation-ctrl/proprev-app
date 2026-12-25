@@ -18,8 +18,11 @@ export const COLONNES = "*, dossiers!inner(id, reference, statut, financeur, num
 /** Identité du CFA : ce qui est saisi, complété par la fiche de l'organisme. */
 export function lireCfa(o: Organisme | null): { cfa: Donnees; manques: string[] } {
   const cfa: Donnees = { ...CFA_DEFAUT, ...(o ? { denomination: o.nom, siret: o.siret ?? "", nda: o.nda ?? "", uai: o.uai ?? "", ...decouperAdresse(o.adresse) } : {}), ...o?.cfa };
-  return { cfa, manques: CHAMPS_CFA.flatMap((b) => b.champs).filter((c) => c.requis && !cfa[c.k]).map((c) => c.l) };
+  return { cfa, manques: CHAMPS_CFA.flatMap((b) => b.champs).filter((c) => (typeof c.requis === "function" ? c.requis(cfa) : c.requis) && !cfa[c.k]).map((c) => c.l) };
 }
+
+/** Lieu de formation habituel du CFA, à reprendre dans un nouveau contrat. */
+export const lieuHabituel = (cfa: Donnees) => vider(Object.fromEntries(Object.entries(cfa).filter(([k]) => k.startsWith("lieu_"))));
 
 /** « 12 rue X 75001 Paris » en champs séparés. */
 export function decouperAdresse(t?: string | null): Donnees {
@@ -37,7 +40,7 @@ export async function preremplirEmployeur(e: { nom: string; siret: string | null
     naf: officiel?.activite?.replace(/\W/g, "") ?? "", signataire_nom: e.dirigeant ?? officiel?.dirigeant ?? "", ...decouperAdresse(officiel?.adresse ?? e.adresse),
   });
 }
-const vider = (d: Donnees) => Object.fromEntries(Object.entries(d).filter(([, v]) => v));
+export const vider = (d: Donnees) => Object.fromEntries(Object.entries(d).filter(([, v]) => v));
 
 /** Lit une partie envoyée par formulaire : seulement les champs connus, en texte. */
 export function lirePartie(partie: Partie, f: FormData): Donnees {
@@ -51,6 +54,11 @@ export function lireChamps(blocs: Bloc[], f: FormData): Donnees {
   }
   return d;
 }
+
+/** Ce que l'employeur atteste contrat par contrat : jamais recopié d'un contrat à l'autre. */
+export const sansAttestation = (d: Donnees) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith("attestation_")));
+/** Contrat encore modifiable : pas déposé, aucun document signé ou en signature. */
+export const modifiable = (c: { dossiers: Pick<Ligne["dossiers"], "statut" | "signatures"> }) => c.dossiers.statut === "a_preparer" && !circuits(c.dossiers.signatures, "cerfa") && !circuits(c.dossiers.signatures, "convention");
 
 export const nomApprenti = (a: Donnees) => [a.prenom, a.nom].filter(Boolean).join(" ") || "Apprenti à préciser";
 

@@ -3,6 +3,7 @@ import type { Contrat, Donnees } from "@/data/alternance";
 import { dateFr, euros as eurosFr } from "../format";
 import { nouveauDocument } from "../pdfTexte";
 import { financement, nombre } from "./calculs";
+import type { Rubrique } from "./demande";
 
 const euros = (n: number) => eurosFr(n).replace(/[\u202f\u00a0]/g, " ");
 const adresse = (d: Donnees, p = "") => [[d[`${p}numero`], d[`${p}voie`]].filter(Boolean).join(" "), d[`${p}complement`], [d[`${p}cp`], d[`${p}commune`]].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -30,7 +31,7 @@ export async function convention(x: Contrat, cfa: Donnees, opco: string | null) 
   d.texte(`Intitulé et objectif de l'action : préparer à l'obtention de « ${f.intitule} » (code diplôme ${f.code_diplome}, RNCP ${f.rncp.replace(/\D/g, "")}).`);
   d.texte(`Contenu de l'action : ${f.contenu}`);
   d.texte(`Durée de l'action de formation : du ${dateFr(f.debut)} au ${dateFr(f.fin)}.`);
-  d.texte(`Lieu principal de la formation : ${f.lieu_nom ? `${f.lieu_nom}, ${adresse(f, "lieu_")}, SIRET ${f.lieu_siret}${f.lieu_uai ? `, UAI ${f.lieu_uai}` : ""}` : `${cfa.denomination}, ${adresse(cfa)}, SIRET ${cfa.siret}, UAI ${cfa.uai}`}.`);
+  d.texte(`Lieu principal de la formation : ${f.lieu_nom ? `${f.lieu_nom}, ${adresse(f, "lieu_")}, ${f.lieu_siret ? `SIRET ${f.lieu_siret}` : "sans SIRET propre"}${f.lieu_uai ? `, UAI ${f.lieu_uai}` : ""}` : `${cfa.denomination}, ${adresse(cfa)}, SIRET ${cfa.siret}, UAI ${cfa.uai}`}.`);
   d.texte(`Périodes de réalisation en entreprise et en CFA : ${f.rythme}`);
 
   d.titre("Article 2. Modalités de déroulement, de suivi et d'obtention du diplôme ou du titre");
@@ -116,5 +117,23 @@ export async function facture(o: { cfa: Donnees; numero: string; date: string; p
     if (cfa.iban) d.texte(`IBAN : ${cfa.iban}${cfa.bic ? ` · BIC : ${cfa.bic}` : ""}`, { gras: true });
     d.texte("En cas de retard de paiement : pénalités au taux de trois fois l'intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement (articles L. 441-10 et D. 441-5 du code de commerce).", { taille: 8, gris: true });
   }
+  return d.finir();
+}
+
+/** Fiches de demande d'une société : une page par alternant, pour relire et recopier sur l'espace de l'OPCO. */
+export async function fichesDemande(o: { societe: string; le: string; fiches: { nom: string; venuPar: string; formation: string; rubriques: Rubrique[] }[] }) {
+  const n = o.fiches.length, d = await nouveauDocument(`Demandes de contrat d'apprentissage ${o.societe}`, `Document interne, données personnelles · ${dateFr(o.le)}`);
+  const formations = [...new Set(o.fiches.map((f) => f.formation).filter(Boolean))];
+  o.fiches.forEach((f, i) => {
+    if (i) d.nouvellePage();
+    d.texte(n > 1 ? "DEMANDES DE CONTRAT D'APPRENTISSAGE" : "DEMANDE DE CONTRAT D'APPRENTISSAGE", { gras: true, taille: 13, apres: 0 });
+    d.texte(`${n} alternant${n > 1 ? "s" : ""} · Société ${o.societe}${formations.length === 1 ? ` · ${formations[0]}` : ""}`, { taille: 8.5, gris: true, apres: 3 });
+    d.texte(`Fiche ${i + 1} / ${n} : ${f.nom}${f.venuPar ? ` (candidat venu par ${f.venuPar})` : ""}`, { gras: true, taille: 10, apres: 0 });
+    for (const r of f.rubriques) {
+      d.espace(2);
+      d.texte(r.titre, { gras: true, taille: 8.5, apres: 0 });
+      for (const [l, v] of r.lignes) d.texte(`${l} : ${v || "à compléter"}`, { taille: 6.9, apres: 0, x: 60 });
+    }
+  });
   return d.finir();
 }

@@ -35,6 +35,12 @@ const adresse = (p = "", requis: Champ["requis"] = true): Champ[] => [
   { k: `${p}cp`, l: "Code postal", requis, max: 5 },
   { k: `${p}commune`, l: "Commune", requis },
 ];
+const LIEU: Champ[] = [
+  { k: "lieu_nom", l: "Nom du lieu" },
+  { k: "lieu_uai", l: "UAI du lieu", max: 8 },
+  { k: "lieu_siret", l: "SIRET du lieu", max: 18, aide: "À laisser vide si ce lieu n'a pas son propre SIRET." },
+  ...adresse("lieu_", (d) => !!d.lieu_nom),
+];
 const maitre2 = (d: Donnees) => !!d.ma2_nom;
 const maitre = (n: 1 | 2, requis: Champ["requis"]): Champ[] => [
   { k: `ma${n}_nom`, l: "Nom de naissance", requis: n === 1 ? true : undefined },
@@ -138,6 +144,7 @@ export const BLOCS: Record<Partie, Bloc[]> = {
       { k: "debut", l: "Début d'exécution du contrat", type: "date", requis: true },
       { k: "debut_pratique", l: "Premier jour chez l'employeur", type: "date", requis: true },
       { k: "fin", l: "Fin du contrat", type: "date", requis: true },
+      { k: "venu_par", l: "Candidat venu par", aide: "Pour l'équipe seulement : partenaire, site, bouche à oreille…" },
     ] },
     { titre: "La rémunération", aide: "Les pourcentages minimaux sont calculés avec l'âge et l'année. Ne remplissez que ce que l'employeur améliore.", champs: [
       { k: "base", l: "Base", options: { SMIC: "SMIC", SMC: "Salaire minimum conventionnel (SMC)" }, requis: true },
@@ -162,10 +169,7 @@ export const BLOCS: Record<Partie, Bloc[]> = {
       { k: "rythme", l: "Rythme CFA / entreprise", requis: true, aide: "Ex. lundi et mardi au CFA, le reste en entreprise." },
     ] },
     { titre: "Le lieu principal, s'il est différent du CFA", champs: [
-      { k: "lieu_nom", l: "Nom du lieu" },
-      { k: "lieu_uai", l: "UAI du lieu", max: 8 },
-      { k: "lieu_siret", l: "SIRET du lieu", requis: (d) => !!d.lieu_nom, max: 18 },
-      ...adresse("lieu_", (d) => !!d.lieu_nom),
+      ...LIEU,
     ] },
     { titre: "Le financement", aide: "Le niveau de prise en charge (NPEC) dépend du code RNCP et de la branche de l'employeur : reprenez celui du référentiel de France compétences.", champs: [
       { k: "npec", l: "NPEC annuel (€)", type: "nombre", requis: true },
@@ -195,6 +199,7 @@ export const CHAMPS_CFA: Bloc[] = [
     { k: "contact_email", l: "Son e-mail", type: "email", requis: true },
     { k: "contact_tel", l: "Son téléphone", requis: true },
   ] },
+  { titre: "Le lieu de formation habituel, s'il est différent du CFA", aide: "Il est repris dans chaque nouveau contrat.", champs: LIEU },
   { titre: "La convention", champs: [
     { k: "deroulement", l: "Déroulement (présentiel, à distance, mixte)", requis: true },
     { k: "moyens", l: "Moyens humains et techniques", requis: true },
