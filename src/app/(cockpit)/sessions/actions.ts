@@ -145,7 +145,7 @@ export async function modifierParticipant(id: string, apprenant: string, f: Form
   if (!avant) return retour(id, "erreur", "Cette personne n'est pas inscrite à la session.");
   const a = avant.apprenants as unknown as { etat_dossier: string; pieces_manquantes: string | null };
   const etat_dossier = a.etat_dossier === "Abandon" ? "Abandon" : pieces ? "À compléter" : a.pieces_manquantes ? "Complet" : a.etat_dossier;
-  const { error } = await sb.from("apprenants").update({ nom, prenom: champ(f, "prenom"), email, telephone: champ(f, "telephone"), pieces_manquantes: pieces, etat_dossier }).eq("id", apprenant);
+  const { error } = await sb.from("apprenants").update({ nom, prenom: champ(f, "prenom"), email, telephone: champ(f, "telephone"), pieces_manquantes: pieces, etat_dossier, ...(f.has("entreprise_id") && { entreprise_id: champ(f, "entreprise_id") }) }).eq("id", apprenant);
   if (error) return retour(id, "erreur", error.message);
   await journaliser(sb, m.id, "apprenant", apprenant, "modification", { session: id });
   retour(id, "ok", "Participant enregistré.");

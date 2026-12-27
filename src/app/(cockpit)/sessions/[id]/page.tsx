@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ChampsHoraires from "@/components/ChampsHoraires";
@@ -8,10 +9,11 @@ import { duree } from "@/lib/cours";
 import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
 import { aConfirmer, estPresent, etatSeance, horaire, LIBELLES_ETAT, nomComplet, type Seance } from "@/lib/emargement";
 import { dateFr, dateHeureFr } from "@/lib/format";
+import { parSociete } from "@/lib/societes";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { ajouterPeriode, ajouterSeance, choisirCours, desinscrire, envoyerLiens, inscrire, modifierParticipant, modifierSession, partagerDocument, remplacerLien, retirerCours, supprimerPeriode, supprimerSeance } from "../actions";
 
-type A = { id: string; nom: string; prenom: string | null; email: string | null; telephone: string | null; pieces_manquantes: string | null };
+type A = { id: string; nom: string; prenom: string | null; email: string | null; telephone: string | null; pieces_manquantes: string | null; entreprise_id: string | null; entreprises: { nom: string } | null };
 
 export default async function FicheSession({ params, searchParams }: PageProps<"/sessions/[id]">) {
   const [{ id }, q] = await Promise.all([params, searchParams]);
@@ -20,9 +22,9 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
   const sb = await supabaseServeur();
   const { data: s } = await sb.from("sessions").select("*, formateurs(id, nom, email)").eq("id", id).maybeSingle();
   if (!s) notFound();
-  const [{ data: seances }, { data: ins }, { data: docs }, { data: sc }, { data: formateurs }, { data: organismes }, { data: tousCours }, { data: apprenantsTous }, { data: dossiers }] = await Promise.all([
+  const [{ data: seances }, { data: ins }, { data: docs }, { data: sc }, { data: formateurs }, { data: organismes }, { data: tousCours }, { data: apprenantsTous }, { data: dossiers }, { data: entreprises }] = await Promise.all([
     sb.from("seances").select("id, session_id, date, debut, fin, formateur_id, cloturee_le, cloturee_par, emargements(apprenant_id, formateur_id, annule_le, confirme_le)").eq("session_id", id).order("date").order("debut"),
-    sb.from("session_apprenants").select("apprenants(id, nom, prenom, email, telephone, pieces_manquantes)").eq("session_id", id),
+    sb.from("session_apprenants").select("apprenants(id, nom, prenom, email, telephone, pieces_manquantes, entreprise_id, entreprises(nom))").eq("session_id", id),
     sb.from("documents_session").select("id, type, titre, created_at, depose_par").eq("session_id", id).order("created_at", { ascending: false }),
     sb.from("session_cours").select("cours(id, titre, publie, lecons(id))").eq("session_id", id),
     sb.from("formateurs").select("id, nom").order("nom"),
@@ -30,8 +32,11 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
     sb.from("cours").select("id, titre").order("titre"),
     ecrire ? sb.from("apprenants").select("id, nom, prenom").order("nom").limit(1000) : Promise.resolve({ data: [] as Pick<A, "id" | "nom" | "prenom">[] }),
     ecrire ? sb.from("dossiers").select("id, reference, numero_financeur, entreprises(nom)").order("created_at", { ascending: false }).limit(200) : Promise.resolve({ data: [] as { id: string; reference: string | null; numero_financeur: string | null; entreprises: unknown }[] }),
+    ecrire ? sb.from("entreprises").select("id, nom").order("nom").limit(1000) : Promise.resolve({ data: [] as { id: string; nom: string }[] }),
   ]);
   const apprenants = (ins ?? []).map((x) => x.apprenants as unknown as A).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const societes = parSociete(apprenants);
+  const places = apprenants.filter((a) => a.entreprise_id).length;
   const incomplets = apprenants.filter((a) => a.pieces_manquantes).length;
   const cours = (sc ?? []).map((x) => x.cours as unknown as { id: string; titre: string; publie: boolean; lecons: { id: string }[] });
   const lecons = cours.flatMap((c) => c.lecons.map((l) => l.id));
@@ -113,11 +118,14 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
 
       <section className="panneau">
         <div className="barre" style={{ justifyContent: "space-between", marginBottom: 12 }}><div><h2>Participants ({apprenants.length})</h2>
-          {ecrire && incomplets > 0 && <span className="discret">{incomplets} dossier(s) avec des pièces ou informations manquantes</span>}</div>
+          {apprenants.length > 0 && <span className="discret">{places} avec une société · {apprenants.length - places} sans société</span>}
+          {ecrire && incomplets > 0 && <><br /><span className="discret">{incomplets} dossier(s) avec des pièces ou informations manquantes</span></>}</div>
           {ecrire && (apprenants.length > 0 || formateur) && <form action={envoyerLiens.bind(null, id, null)}><button className="bouton">Envoyer à tous leur lien personnel</button></form>}</div>
         <table><tbody>
           {formateur && <tr><td><b>{formateur.nom}</b> <span className="pastille info">formateur</span><br /><span className="discret">{formateur.email ?? "sans e-mail"}</span></td><td /><td>{lien("formateur", formateur.id, formateur.nom)}</td></tr>}
-          {apprenants.map((a) => {
+          {societes.map((g) => <Fragment key={g.id ?? "sans"}>
+          <tr><th colSpan={3} scope="rowgroup">{g.id ? <Link href={`/entreprises/${g.id}`}>{g.nom}</Link> : "Sans société"} ({g.apprenants.length})</th></tr>
+          {g.apprenants.map((a) => {
             const presences = passees.filter((x) => actives(x).some((e) => e.apprenant_id === a.id && estPresent(e))).length;
             const p = (prog ?? []).filter((x) => x.apprenant_id === a.id);
             return (
@@ -129,13 +137,14 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
                     <label>Nom *<input name="nom" required defaultValue={a.nom} /></label>
                     <label>E-mail<input name="email" type="email" defaultValue={a.email ?? ""} /></label>
                     <label>Téléphone<input name="telephone" type="tel" defaultValue={a.telephone ?? ""} /></label>
+                    <label className="plein">Société<select name="entreprise_id" defaultValue={a.entreprise_id ?? ""}><option value="">Sans société</option>{(entreprises ?? []).map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}</select></label>
                     <label className="plein">Ce qui manque, séparé par des virgules. Videz la case quand tout est reçu.<textarea name="pieces_manquantes" rows={2} defaultValue={a.pieces_manquantes ?? ""} /></label>
                     <div className="plein"><button className="bouton">Enregistrer</button></div>
                   </form></details>}</td>
                 <td>{presences} présence(s) sur {passees.length}{lecons.length > 0 && <><br /><span className="discret">{p.filter((x) => x.termine_le).length}/{lecons.length} leçons · {duree(p.reduce((t, x) => t + x.temps_secondes, 0))}</span></>}</td>
                 <td>{lien("apprenant", a.id, nomComplet(a))}{ecrire && !presences && <form action={desinscrire.bind(null, id, a.id)} style={{ marginTop: 6 }}><button className="bouton petit danger">Retirer</button></form>}</td></tr>
             );
-          })}
+          })}</Fragment>)}
         </tbody></table>
         {ecrire && <form action={inscrire.bind(null, id)} className="form" style={{ marginTop: 16 }}>
           <h3 className="plein">Inscrire des apprenants</h3>
