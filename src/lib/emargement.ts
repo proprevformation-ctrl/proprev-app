@@ -66,7 +66,12 @@ export type Personne = { cle: string; id: string; nom: string; role: "apprenant"
 export type Emargement = {
   id: string; apprenant_id: string | null; formateur_id: string | null; mode: string; fichier: string | null; empreinte: string | null;
   signe_le: string; ip: string | null; document_id: string | null; seance_id: string;
+  confirme_le: string | null; confirme_par: string | null;
 };
+
+/** Un élève compte comme présent s'il a signé et si le formateur a confirmé son nom. */
+export const estPresent = (e: Pick<Emargement, "apprenant_id" | "confirme_le">) => Boolean(e.apprenant_id && e.confirme_le);
+export const aConfirmer = (e: Pick<Emargement, "apprenant_id" | "confirme_le">) => Boolean(e.apprenant_id && !e.confirme_le);
 
 export const nomComplet = (p: { nom: string; prenom?: string | null }) => [p.prenom, p.nom].filter(Boolean).join(" ");
 
@@ -86,16 +91,16 @@ export async function personnesSeance(sb: SupabaseClient, s: Pick<Seance, "sessi
 }
 
 export async function emargementsSeance(sb: SupabaseClient, seanceId: string) {
-  const { data, error } = await sb.from("emargements").select("id, seance_id, apprenant_id, formateur_id, mode, fichier, empreinte, signe_le, ip, document_id")
+  const { data, error } = await sb.from("emargements").select("id, seance_id, apprenant_id, formateur_id, mode, fichier, empreinte, signe_le, ip, document_id, confirme_le, confirme_par")
     .eq("seance_id", seanceId).is("annule_le", null).order("signe_le");
   if (error) throw new Error(error.message);
   return data as Emargement[];
 }
 export const cleEmargement = (e: Pick<Emargement, "apprenant_id" | "formateur_id">) => (e.apprenant_id ? `a:${e.apprenant_id}` : `f:${e.formateur_id}`);
 
-/** Empreinte de la liste des signatures : toute modification ultérieure se verrait. */
+/** Empreinte de la liste des signatures et des présences confirmées : toute modification ultérieure se verrait. */
 export function empreinteListe(l: Emargement[]) {
-  const lignes = l.map((e) => [e.id, cleEmargement(e), e.mode, e.empreinte ?? e.document_id, new Date(e.signe_le).toISOString()].join("|")).sort();
+  const lignes = l.map((e) => [e.id, cleEmargement(e), e.mode, e.empreinte ?? e.document_id, new Date(e.signe_le).toISOString(), ...(e.confirme_le ? [new Date(e.confirme_le).toISOString(), e.confirme_par] : [])].join("|")).sort();
   return createHash("sha256").update(lignes.join("\n")).digest("hex");
 }
 

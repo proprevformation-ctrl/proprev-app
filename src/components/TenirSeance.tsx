@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 
-type P = { cle: string; nom: string; role: string; emargement: { id: string; mode: string; signe_le: string } | null };
-type Etat = { etat: "a_venir" | "ouverte" | "passee" | "close"; qr: string | null; personnes: P[] };
+type P = { cle: string; nom: string; role: string; emargement: { id: string; mode: string; signe_le: string; confirme: boolean } | null };
+type Etat = { confirmer: boolean; etat: "a_venir" | "ouverte" | "passee" | "close"; qr: string | null; personnes: P[] };
 const MODES: Record<string, string> = { qr: "QR code", lien: "lien personnel", tablette: "appareil du formateur", papier: "papier" };
 
 /** Réduit une photo avant l'envoi : une page reste lisible et pèse quelques centaines de Ko. */
@@ -18,7 +18,7 @@ async function alleger(f: File): Promise<File> {
   return new File([b], "page.jpg", { type: "image/jpeg" });
 }
 
-/** Écran de la classe : QR code qui change, présents en direct, signature sur cet appareil, feuille papier, clôture. */
+/** Écran de la classe : QR code qui change, signatures en direct, présents confirmés par le formateur, signature sur cet appareil, feuille papier, clôture. */
 export default function TenirSeance({ seance, jeton }: { seance: string; jeton?: string }) {
   const [e, setE] = useState<Etat | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
@@ -26,6 +26,7 @@ export default function TenirSeance({ seance, jeton }: { seance: string; jeton?:
   const [presents, setPresents] = useState<string[]>([]);
   const [annuler, setAnnuler] = useState<P | null>(null);
   const [motif, setMotif] = useState("");
+  const [sansEux, setSansEux] = useState(""); // signatures écartées par le formateur : une nouvelle arrivée décoche la case
   const [occupe, setOccupe] = useState(false);
 
   const appeler = useCallback((chemin: string, init?: RequestInit) =>
@@ -64,12 +65,16 @@ export default function TenirSeance({ seance, jeton }: { seance: string; jeton?:
     const r = await appeler("papier", { method: "POST", body: f }).catch(() => null);
     const j = await r?.json().catch(() => null);
     setOccupe(false);
-    if (r?.ok) { setPages([]); setPresents([]); setMsg({ ok: true, t: `Feuille enregistrée, ${j.presents} présence(s) ajoutée(s).` }); await lire(); }
+    if (r?.ok) { setPages([]); setPresents([]); setMsg({ ok: true, t: `Feuille enregistrée, ${j.presents} signature(s) ajoutée(s). Le formateur doit encore confirmer les élèves présents.` }); await lire(); }
     else setMsg({ ok: false, t: j?.erreur ?? "Pas de réseau. Réessayez." });
   }
 
   if (!e) return msg ? <p className="message erreur">{msg.t}</p> : <p className="vide">Chargement…</p>;
-  const signes = e.personnes.filter((p) => p.emargement).length;
+  const eleves = e.personnes.filter((p) => p.role !== "formateur");
+  const presentsConfirmes = eleves.filter((p) => p.emargement?.confirme).length;
+  const aConfirmer = eleves.filter((p) => p.emargement && !p.emargement.confirme);
+  const cleRestants = aConfirmer.map((p) => p.emargement!.id).join();
+  const confirmer = (l: P[], present: boolean) => agir({ action: "confirmer", emargements: l.map((p) => p.emargement!.id), present }, present ? `${l.length > 1 ? `${l.length} présences confirmées` : `Présence de ${l[0].nom} confirmée`}.` : `${l[0].nom} n'est plus compté présent.`);
   const manquants = e.personnes.filter((p) => !p.emargement);
   const formateurSigne = e.personnes.some((p) => p.role === "formateur" && p.emargement);
   return (
@@ -88,18 +93,23 @@ export default function TenirSeance({ seance, jeton }: { seance: string; jeton?:
             <button className="bouton" disabled={occupe} onClick={async () => {
               const j = await agir({ action: "mail" }, "");
               if (j) setMsg({ ok: !j.erreurs && !j.sansEmail.length, t: `${j.envoyes} demande(s) envoyée(s) par mail.${j.erreurs ? ` ${j.erreurs} envoi(s) en échec.` : ""}${j.sansEmail.length ? ` Sans adresse e-mail : ${j.sansEmail.join(", ")}.` : ""}` });
-            }}>Envoyer la demande par mail à ceux qui n&apos;ont pas signé</button>
+            }}>Relancer par mail ceux qui doivent signer ou confirmer</button>
           </section>
         )}
         <section className="panneau">
-          <h2>Présents ({signes} sur {e.personnes.length})</h2>
+          <h2>Présents ({presentsConfirmes} sur {eleves.length})</h2>
+          <p className="discret" style={{ margin: "4px 0 10px" }}>Un élève est compté présent quand il a signé et que le formateur a confirmé son nom.{!e.confirmer && e.etat !== "close" && " Le formateur confirme depuis son lien personnel."}</p>
           <table><tbody>{e.personnes.map((p) => (
             <tr key={p.cle}>
-              <td>{p.nom}{p.role === "formateur" && <span className="discret"> (formateur)</span>}</td>
-              <td>{p.emargement
+              <td>{p.nom}{p.role === "formateur" && <span className="discret"> (formateur)</span>}<br />{p.emargement
                 ? <><span className="pastille ok">{p.emargement.mode === "papier" ? "papier" : new Date(p.emargement.signe_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</span> <span className="discret">{MODES[p.emargement.mode]}</span></>
                 : <span className="pastille">{e.etat === "close" ? "absent" : "pas signé"}</span>}</td>
-              <td>{p.emargement && e.etat !== "close" && <button className="bouton petit danger" onClick={() => { setAnnuler(p); setMotif(""); }}>Annuler</button>}</td>
+              <td><div className="barre">{p.role !== "formateur" && p.emargement && (p.emargement.confirme
+                ? <><span className="pastille ok">présent</span>{e.confirmer && e.etat !== "close" && <button className="bouton petit" disabled={occupe} aria-label={`Retirer la confirmation de ${p.nom}`} onClick={() => confirmer([p], false)}>Pas présent</button>}</>
+                : e.confirmer && e.etat !== "close"
+                  ? <button className="bouton petit principal" disabled={occupe} aria-label={`Confirmer la présence de ${p.nom}`} onClick={() => confirmer([p], true)}>Confirmer présent</button>
+                  : <span className="pastille warn">{e.etat === "close" ? "présence non confirmée" : "à confirmer"}</span>)}
+                {p.emargement && e.etat !== "close" && <button className="bouton petit danger" onClick={() => { setAnnuler(p); setMotif(""); }}>Annuler la signature</button>}</div></td>
             </tr>
           ))}</tbody></table>
           {annuler && (
@@ -111,8 +121,9 @@ export default function TenirSeance({ seance, jeton }: { seance: string; jeton?:
           )}
           {(e.etat === "ouverte" || e.etat === "passee") && (
             <div style={{ marginTop: 14, display: "grid", gap: 6 }}>
-              <button className="bouton principal" disabled={!formateurSigne || occupe} onClick={() => agir({ action: "cloturer" }, "Séance clôturée.")}>Clôturer la séance</button>
-              <span className="discret">{formateurSigne ? "Après la clôture, personne ne peut plus signer. Les autres seront notés absents." : "Le formateur doit signer avant de clôturer."}</span>
+              {e.confirmer && aConfirmer.length > 0 && <label className="coche"><input type="checkbox" checked={sansEux === cleRestants} onChange={(x) => setSansEux(x.target.checked ? cleRestants : "")} /> {aConfirmer.map((p) => p.nom).join(", ")} : signature reçue, mais pas présent dans la salle</label>}
+              <button className="bouton principal" disabled={!formateurSigne || occupe || (aConfirmer.length > 0 && !(e.confirmer && sansEux === cleRestants))} onClick={async () => { await agir({ action: "cloturer", nonConfirmes: aConfirmer.map((p) => p.emargement!.id) }, "Séance clôturée."); }}>Clôturer la séance</button>
+              <span className="discret">{!formateurSigne ? "Le formateur doit signer avant de clôturer." : aConfirmer.length ? `${aConfirmer.length} signature(s) à confirmer par le formateur avant la clôture.` : "Après la clôture, personne ne peut plus signer. Les autres seront notés absents."}</span>
             </div>
           )}
         </section>

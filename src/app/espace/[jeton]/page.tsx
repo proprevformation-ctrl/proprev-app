@@ -20,7 +20,7 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
     admin.from("seances").select("id, session_id, date, debut, fin, cloturee_le, formateur_id").in("session_id", ids).order("date").order("debut"),
     admin.from("documents_session").select("id, session_id, titre").eq("type", "partage").in("session_id", ids).order("created_at"),
     admin.from("session_cours").select("session_id, cours(id, titre, description, publie, lecons(id, titre, type, ordre, duree_minutes))").in("session_id", ids),
-    admin.from("emargements").select("seance_id").eq(apprenant ? "apprenant_id" : "formateur_id", a.id).is("annule_le", null),
+    admin.from("emargements").select("seance_id, confirme_le").eq(apprenant ? "apprenant_id" : "formateur_id", a.id).is("annule_le", null),
     apprenant ? admin.from("progression").select("lecon_id, termine_le, temps_secondes, score").eq("apprenant_id", a.id) : Promise.resolve({ data: [] as { lecon_id: string; termine_le: string | null; temps_secondes: number; score: number | null }[] }),
   ]);
   if (apprenant) {
@@ -28,7 +28,7 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
     const { data: recente } = await admin.from("connexions_espace").select("id").eq("apprenant_id", a.id).gt("quand", new Date(new Date().getTime() - 30 * 60_000).toISOString()).limit(1);
     if (!recente?.length) await admin.from("connexions_espace").insert({ apprenant_id: a.id, ip: adresseIp(await headers()) });
   }
-  const signe = new Set((signes ?? []).map((x) => x.seance_id));
+  const signe = new Map((signes ?? []).map((x) => [x.seance_id, Boolean(x.confirme_le)]));
   const fait = new Map((prog ?? []).map((p) => [p.lecon_id, p]));
   type C = { id: string; titre: string; description: string | null; publie: boolean; lecons: { id: string; titre: string; type: string; ordre: number; duree_minutes: number }[] };
 
@@ -50,8 +50,8 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
                 return (
                   <tr key={x.id}>
                     <td>{dateFr(x.date)}<br /><span className="discret">{horaire(x)}</span></td>
-                    <td>{signe.has(x.id) ? <span className="pastille ok">signé</span> : etat === "ouverte" ? <Link className="bouton principal" href={`/espace/${jeton}/signer/${x.id}`}>Signer</Link> : <span className="pastille">{etat === "a_venir" ? "à venir" : "pas signé"}</span>}</td>
-                    {!apprenant && <td><Link className="bouton petit" href={`/espace/${jeton}/seance/${x.id}`}>Tenir la séance</Link><br /><span className="discret">{LIBELLES_ETAT[etat]}</span></td>}
+                    <td>{signe.has(x.id) ? apprenant && !signe.get(x.id) ? <span className="pastille">{etat === "close" ? "signé, présence non confirmée" : "signé, à confirmer par le formateur"}</span> : <span className="pastille ok">{apprenant ? "présent" : "signé"}</span> : etat === "ouverte" ? <Link className="bouton principal" href={`/espace/${jeton}/signer/${x.id}`}>Signer</Link> : <span className="pastille">{etat === "a_venir" ? "à venir" : "pas signé"}</span>}</td>
+                    {!apprenant && <td><Link className="bouton petit" href={`/espace/${jeton}/seance/${x.id}`}>Confirmer les présents</Link><br /><span className="discret">{LIBELLES_ETAT[etat]}</span></td>}
                   </tr>
                 );
               })}</tbody></table>

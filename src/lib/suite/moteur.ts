@@ -8,7 +8,7 @@ import { lireSeance } from "../acces";
 import { rappelerSignatures } from "../circuit";
 import { aujourdhuiParis } from "../dates";
 import { demanderSignatures } from "../demandes";
-import { cleEmargement, emargementsSeance, figerSeance, maintenantParis, personnesSeance } from "../emargement";
+import { aConfirmer, cleEmargement, emargementsSeance, figerSeance, maintenantParis, personnesSeance } from "../emargement";
 import { envoyerMail, type PieceJointe } from "../mail";
 import { COLONNES_PDC, lireOrganisme, lireProgramme, parOrdre, stagiairesFormes, type Demande, type Fin } from "../pdc/demande";
 import { heuresEmargees, lireSession, seancesFeuille } from "../pdc/emargement";
@@ -223,8 +223,8 @@ function prochaines(admin: SupabaseClient, f: Faits): Action[] {
       const detail = await lireSeance(s.id);
       if (!detail) return;
       const [{ toutes, formateur }, signes] = await Promise.all([personnesSeance(admin, detail), emargementsSeance(admin, s.id)]), faits = new Set(signes.map(cleEmargement));
-      if (formateur && toutes.every((p) => faits.has(p.cle))) {
-        const r = await figerSeance(admin, s.id, "Clôture automatique : tout le monde a signé");
+      if (formateur && toutes.every((p) => faits.has(p.cle)) && !signes.some(aConfirmer)) {
+        const r = await figerSeance(admin, s.id, "Clôture automatique : tout le monde a signé, présences confirmées");
         if (r) await admin.from("journal").insert({ qui: null, objet: "seance", objet_id: s.id, action: "séance clôturée", details: { par: "enchaînement automatique", ...r } });
       } else if (s.date === f.maintenant.jour) { // un seul rappel, le jour même : après minuit le lien ne sert plus
         const { error } = await admin.from("envois_suite").insert({ dossier_id: id, cle: `seance:${s.id}`, statut: "fait", sujet: "Rappel d'émargement" });

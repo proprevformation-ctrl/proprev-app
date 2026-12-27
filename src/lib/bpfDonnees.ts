@@ -25,22 +25,22 @@ const CHAMPS_F = "id, numero, date_facture, payeur, montant_ht, canal, statut, d
 
 type Seance = {
   session_id: string; debut: string; fin: string; cloturee_le: string | null;
-  emargements: { apprenant_id: string | null; formateur_id: string | null; annule_le: string | null; formateurs: { statut: string } | null }[];
+  emargements: { apprenant_id: string | null; formateur_id: string | null; annule_le: string | null; confirme_le: string | null; formateurs: { statut: string } | null }[];
 };
 
 const lireSeances = (sb: SupabaseClient, ex: Exercice, organisme?: string) => tout<Seance>((a, b) => {
-  const r = sb.from("seances").select("session_id, debut, fin, cloturee_le, emargements(apprenant_id, formateur_id, annule_le, formateurs(statut)), sessions!inner(organisme_id)").gte("date", ex.debut).lte("date", ex.fin);
+  const r = sb.from("seances").select("session_id, debut, fin, cloturee_le, emargements(apprenant_id, formateur_id, annule_le, confirme_le, formateurs(statut)), sessions!inner(organisme_id)").gte("date", ex.debut).lte("date", ex.fin);
   return (organisme ? r.eq("sessions.organisme_id", organisme) : r).order("id").range(a, b);
 });
 
 const dureeH = (s: Seance) => { const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5)); return (min(s.fin) - min(s.debut)) / 60; };
 
-/** Heures réellement signées par les apprenants du dossier, sur les séances de l'exercice. */
+/** Heures signées par les apprenants du dossier et confirmées par le formateur, sur les séances de l'exercice. */
 function emargementDossier(d: LigneD, seances: Seance[]) {
   const ici = seances.filter((s) => s.session_id === d.session_id);
   if (!ici.length) return null;
   const inscrits = new Set(d.dossier_apprenants.map((x) => x.apprenant_id));
-  const heures = ici.reduce((t, s) => t + dureeH(s) * s.emargements.filter((e) => !e.annule_le && e.apprenant_id && inscrits.has(e.apprenant_id)).length, 0);
+  const heures = ici.reduce((t, s) => t + dureeH(s) * s.emargements.filter((e) => !e.annule_le && e.confirme_le && e.apprenant_id && inscrits.has(e.apprenant_id)).length, 0);
   return { heures: Math.round(heures * 100) / 100, complet: ici.every((s) => s.cloturee_le) };
 }
 
