@@ -56,6 +56,14 @@ export function testCandidature(i: Infos): string | null {
   return lireBlocs(i.blocs, i.rncp).length ? "positionnement" : lireObjectifs(i.objectifs).length ? "positionnement_court" : null;
 }
 
+/** Les tests qui peuvent accompagner la candidature. */
+export const TESTS: readonly string[] = ["positionnement", "positionnement_court", "prerequis_fpa"];
+/** Motif d'un document reçu autrement (papier, mail, Drive) : il garde sa place, donc aucun envoi automatique ne le redemande. */
+export const DEJA_RECU = "Déjà reçu en dehors du Cockpit : ne pas le redemander.";
+export const dejaRecu = (d: { statut: string; motif: string | null }) => d.statut === "annule" && d.motif === DEJA_RECU;
+/** La personne a répondu dans le Cockpit. « À traiter » ne suffit pas : c'est aussi l'état d'un envoi raté. */
+export const rempli = (d: { statut: string; participants_qualiopi: { recu_le: string | null }[] }) => ["archive", "en_signature"].includes(d.statut) || (d.statut !== "annule" && d.participants_qualiopi.some((p) => p.recu_le));
+
 export type Moment = { cle: string; quand: string; /** tri et affichage ; vide si l'envoi dépend d'un geste */ le: string | null; quoi: string; qui: string; auto: boolean };
 const liste = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`);
 /** `types` : les types de contrat présents dans la session. */

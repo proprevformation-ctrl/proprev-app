@@ -74,6 +74,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Règle de la direction : droits et devoirs, livret d'apprentissage et livret d'accueil ne partent qu'aux personnes en contrat d'apprentissage ou de professionnalisation. Les autres reçoivent seulement le règlement intérieur. C'est le type du dossier qui décide (`typeContrat`), jamais un choix à la main.
 - Le programme part avec le contrat ou la convention, pas avec la candidature. La convocation attend l'inscription et, si le contrat d'apprentissage est en signature, la signature.
 - Un candidat jamais accepté ne reçoit que la candidature et ses rappels. Les personnes d'un dossier automatique gardent les envois de `src/lib/suite`.
+- Candidature ou test déjà rendu autrement (papier, mail, Drive) : `noterRecus` garde un document « annulé » au motif `DEJA_RECU`. C'est lui qui empêche tout nouvel envoi ; ne pas l'effacer autrement qu'en décochant la case.
 - Les documents d'une même personne prêts le même jour partent dans un seul mail (`mailGroupe` dans `suivi.ts`).
 
 ## Dossiers automatiques

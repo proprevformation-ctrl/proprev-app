@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { circuits, signe } from "../alternance/dossier";
 import { ajouterJours, aujourdhuiParis } from "../dates";
 import { dateFr } from "../format";
-import { ACCUSES, accuse, ALERTE_EXAMEN, CONVOCATION_EXAMEN, estLongue, jointsPour, testCandidature, typeContrat, type TypeContrat } from "./calendrier";
+import { ACCUSES, accuse, ALERTE_EXAMEN, CONVOCATION_EXAMEN, DEJA_RECU, dejaRecu, estLongue, jointsPour, rempli, testCandidature, TESTS, typeContrat, type TypeContrat } from "./calendrier";
 import { emailValide, lireBlocs } from "./contenu";
 import { creerUn, inscrits, programmer, RETIRE, signataireDe, type Cible } from "./parcours";
 import { COLONNES_SESSION, infosSession, nomApprenant, organismeDe, reglages, type SessionQ } from "./suivi";
@@ -70,6 +70,32 @@ export async function inscrireCandidat(sb: SupabaseClient, par: string | null, s
   return true;
 }
 
+/** Note qui a déjà rendu sa candidature ou son test autrement. Un envoi en attente s'arrête ; décocher remet les choses comme avant. */
+export async function noterRecus(sb: SupabaseClient, par: string | null, s: SessionQ, recus: { candidature: string[]; test: string[] }) {
+  const test = testCandidature(infosSession(s)) ?? "positionnement", signataire = await signataireDe(sb, s), n = { notes: 0, retires: 0 };
+  const changer = async (id: string, de: string, v: object) => {
+    const { data, error } = await sb.from("documents_qualiopi").update({ ...v, updated_at: new Date().toISOString() }).eq("id", id).eq("statut", de).select("id");
+    if (error) throw new Error(error.message);
+    return data.length;
+  };
+  for (const f of await lireCandidats(sb, s)) for (const [cle, modeles, ids] of [["candidature", ["candidature"], recus.candidature], [test, TESTS, recus.test]] as [string, readonly string[], string[]][]) {
+    const miens = f.docs.filter((d) => modeles.includes(d.modele ?? "")), notes = miens.filter(dejaRecu), vivants = miens.filter((d) => d.statut !== "annule");
+    if (ids.includes(f.a.id)) {
+      if (notes.length || vivants.some(rempli)) continue; // déjà noté, ou rempli dans le Cockpit
+      let arretes = 0;
+      for (const d of vivants) arretes += await changer(d.id, d.statut, { statut: "annule", motif: DEJA_RECU });
+      if (!vivants.length) await creerUn(sb, par, cle, { session: s, cible: { apprenant: f.a }, signataire, recu: true });
+      if (arretes || !vivants.length) n.notes++;
+    } else for (const d of notes) {
+      // parti avant d'être noté : le lien du candidat marche de nouveau ; sinon la ligne n'a plus de raison d'être
+      if (d.participants_qualiopi.some((p) => p.envoye_le)) await changer(d.id, "annule", { statut: "envoye", motif: null });
+      else { const { error } = await sb.from("documents_qualiopi").delete().eq("id", d.id).eq("statut", "annule"); if (error) throw new Error(error.message); }
+      n.retires++;
+    }
+  }
+  return n;
+}
+
 async function passer(admin: SupabaseClient, s: SessionQ, relancePieces: boolean) {
   const m = s.mails, jour = aujourdhuiParis();
   if (!s.date_debut || !s.date_fin) throw new Error("Les dates de la session manquent.");
@@ -97,10 +123,10 @@ async function passer(admin: SupabaseClient, s: SessionQ, relancePieces: boolean
     if (m.candidature && !f.dossier && !f.inscription && (f.contrat === "aucun" || f.contrat === "a_preparer")) {
       await poser(f, "candidature", jour, { joints: jointsPour(m, f.type, "candidature") });
       const test = testCandidature(infos);
-      if (test) await poser(f, test, jour);
+      if (test && !f.docs.some((d) => TESTS.includes(d.modele ?? "") && dejaRecu(d))) await poser(f, test, jour);
     }
     // dossier complet : l'analyse du besoin et la décision d'admission attendent l'équipe
-    if (f.docs.some((d) => d.modele === "candidature" && d.statut === "archive") && !f.docs.some((d) => d.modele === "admission")) { await creerUn(admin, null, "admission", { session: s, cible: { apprenant: f.a }, signataire }); n++; }
+    if (f.docs.some((d) => d.modele === "candidature" && (d.statut === "archive" || dejaRecu(d))) && !f.docs.some((d) => d.modele === "admission")) { await creerUn(admin, null, "admission", { session: s, cible: { apprenant: f.a }, signataire }); n++; }
     // 2. Inscription : le jour où le contrat part à signer. Contrat pro, signé hors du Cockpit : dès que son dépôt est noté
     if ((f.contrat === "en_signature" || f.contrat === "signe") && !f.docs.some((d) => ACCUSES.includes(d.modele ?? "") && d.motif !== RETIRE) && emailValide(f.a.email) && await inscrireCandidat(admin, null, s, f)) n++;
   }
