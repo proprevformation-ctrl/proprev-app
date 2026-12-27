@@ -12,6 +12,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { lancerCircuit } from "@/lib/circuit";
 import { financement, nombre, soldeRupture } from "@/lib/alternance/calculs";
+import { avancerCandidats } from "@/lib/qualiopi/candidats";
 import { cerfaApprentissage, ZONES_CERFA } from "@/lib/alternance/cerfa";
 import { controlerContrat, erreurs, siretValide } from "@/lib/alternance/controles";
 import { convention, facture } from "@/lib/alternance/documents";
@@ -242,6 +243,12 @@ export async function faireSigner(id: string, doc: "cerfa" | "convention", _e: E
       echec = await lancerCircuit({ titre, octets, dossierId: c.dossier_id, par: m.id, signataires: [{ ...entreprise, zone: zones.employeur }, { ...centre, zone: zones.cfa }] });
     }
     await journaliser(sb, m.id, "contrat d'apprentissage", id, `signature demandée : ${TITRES[doc]}`);
+    // le programme et les documents d'inscription partent le même jour ; en cas de panne, le passage automatique s'en charge
+    if (doc === "cerfa") {
+      const { data: k } = await sb.from("contrats_alternance").select("apprenant_id").eq("id", id).single();
+      const { data: l } = k?.apprenant_id ? await sb.from("session_apprenants").select("session_id, sessions!inner(date_debut)").eq("apprenant_id", k.apprenant_id).gt("sessions.date_debut", aujourdhuiParis()) : { data: null };
+      for (const x of l ?? []) await avancerCandidats(supabaseAdmin(), x.session_id).catch((err) => console.error("Mails aux candidats :", err));
+    }
     rafraichir(id);
     return echec ? { erreur: `La demande est créée, mais le mail n'est pas parti (${echec}). Copiez le lien dans le tableau.` } : { message: `Envoyé à ${e.signataire_nom}. Les suivants recevront leur lien à leur tour.` };
   });

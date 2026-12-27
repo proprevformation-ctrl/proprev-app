@@ -159,10 +159,18 @@ export const MODELES: Record<string, Modele> = {
     sections: [
       entete(POUR_APPRENANT),
       { titre: "Documents reçus", role: "apprenant", blocs: [
-        { k: "recus", l: "Cochez les documents reçus", type: "cases", options: ["Livret d'accueil", "Règlement intérieur", "Programme et objectifs", "Déroulé et calendrier", "Droits et devoirs de l'apprenti", "Consignes de santé et de sécurité"], requis: true },
+        { k: "recus", l: "Cochez les documents reçus", type: "cases", options: ["Livret d'accueil", "Règlement intérieur", "Programme et objectifs", "Déroulé et calendrier", "Droits et devoirs de l'apprenti", "Livret d'apprentissage", "Consignes de santé et de sécurité"], requis: true },
         ouvert("questions", "Vos questions"),
       ] },
       { titre: "À savoir", blocs: [{ ul: ["Difficulté, violence, harcèlement ou discrimination, au centre ou en entreprise : prévenez {ref_peda}. Votre signalement est traité sans délai et en confidentialité.", "Conflit sur le contrat d'apprentissage : vous pouvez saisir le médiateur de l'apprentissage de la chambre consulaire de votre employeur.", "Réclamation : par écrit à {contact_email}."] }, { p: "Je reconnais avoir reçu les documents cochés et avoir pu poser mes questions." }] },
+    ],
+  },
+  accuse_inscription: {
+    nom: "Accusé de remise : programme et règlement intérieur", indicateurs: [9], famille: "Avant la formation", quand: "Avec le contrat ou la convention, hors alternance", pour: "apprenant", signent: ["apprenant"], minutes: 2,
+    sections: [
+      entete(POUR_APPRENANT),
+      { titre: "Documents reçus", role: "apprenant", blocs: [{ k: "recus", l: "Cochez les documents reçus", type: "cases", options: ["Programme et objectifs", "Règlement intérieur"], requis: true }, ouvert("questions", "Vos questions")] },
+      { titre: "À savoir", blocs: [{ ul: ["Difficulté, violence, harcèlement ou discrimination : prévenez {ref_peda}. Votre signalement est traité sans délai et en confidentialité.", "Réclamation : par écrit à {contact_email}."] }, { p: "Je reconnais avoir reçu les documents cochés et avoir pu poser mes questions." }] },
     ],
   },
   // ---------- Pendant la formation ----------
@@ -250,7 +258,22 @@ export const MODELES: Record<string, Modele> = {
       { titre: "Vos réponses", role: "apprenant", blocs: [choix("compris", "J'ai compris le déroulement de l'examen"), choix("amenagement", "J'ai besoin d'un aménagement des épreuves"), ouvert("questions", "Mes questions")] },
     ],
   },
+  convocation_examen: {
+    nom: "Convocation à l'examen", indicateurs: [16], famille: "Pendant la formation", quand: "15 jours avant l'examen", pour: "apprenant", remise: ["apprenant"],
+    sections: [
+      { titre: "", blocs: [{ info: [["Pour", "{apprenant}"], ["Employeur", "{entreprise}"]] }, { p: "Madame, Monsieur, vous êtes convoqué(e) à l'examen de la formation « {formation} »." }] },
+      { titre: "Votre examen", blocs: [{ info: [["Date", "{examen_date}"], ["Heure", "{examen_heure}"], ["Lieu", "{examen_lieu}"]] }, { ul: ["Arrivez 15 minutes avant l'heure indiquée.", "Apportez cette convocation, une pièce d'identité en cours de validité et les dossiers demandés par le certificateur.", "Retard ou empêchement : prévenez-nous tout de suite."] }] },
+      { titre: "Vos contacts", blocs: [{ info: [["Référent pédagogique", "{ref_peda}"], ["Référent administratif", "{ref_admin}"], ["Référent handicap", "{ref_handicap}"]] }, { p: "Un aménagement des épreuves a été demandé ? Vérifiez avec le référent handicap qu'il est bien accordé." }] },
+    ],
+  },
   // ---------- Avis et insertion ----------
+  avis_entree: {
+    nom: "Questionnaire d'intégration", indicateurs: [30, 12], famille: "Avis et insertion", quand: "1 mois après l'entrée, hors apprentissage", pour: "apprenant", satisfaction: true, minutes: 5,
+    sections: [entete(POUR_APPRENANT), questionnaire("apprenant", [
+      ...notes(["L'accueil au centre et les informations reçues", "Le centre a respecté ce qui était annoncé", "Le rythme et les horaires", "Les cours et les supports", "Je sais à qui m'adresser en cas de difficulté", "Ma satisfaction globale sur ce premier mois"]),
+      ouvert("bien", "Ce qui se passe bien"), ouvert("difficulte", "Une difficulté dont vous voulez parler (le référent vous recontacte)"),
+    ])],
+  },
   avis_integration: {
     nom: "Questionnaire d'intégration de l'apprenti", indicateurs: [30, 12], famille: "Avis et insertion", quand: "1 mois après l'entrée", pour: "apprenant", satisfaction: true, minutes: 5, alternance: true, parcours: { base: "debut", jours: 30 },
     sections: [entete(POUR_APPRENANT), questionnaire("apprenant", [
@@ -317,7 +340,7 @@ export const MODELES: Record<string, Modele> = {
     ])],
   },
   attestation: {
-    nom: "Attestation de fin de formation", indicateurs: [11], famille: "Avis et insertion", quand: "À la fin de la formation", pour: "apprenant", signent: ["proprev"], remise: ["apprenant"],
+    nom: "Attestation de fin de formation", indicateurs: [11], famille: "Avis et insertion", quand: "À la fin de la formation", pour: "apprenant", signent: ["proprev"], remise: ["apprenant"], parcours: { base: "fin", jours: 0 },
     sections: [
       { titre: "", blocs: [{ p: "{organisme} atteste que la personne ci-dessous a suivi la formation indiquée." }, POUR_APPRENANT, { info: [["Lieu", "{lieu}"], ["Objectifs", "{objectifs}"]] }] },
       { titre: "Réalisation et résultats", role: "proprev", blocs: [{ k: "heures", l: "Heures réellement suivies (d'après l'émargement)", type: "nombre", requis: true }, choix("resultat", "Résultat de l'évaluation des acquis", ["Acquis", "Partiellement acquis", "Non acquis"]), ouvert("detail", "Précisions (compétences acquises, points à renforcer)")] },

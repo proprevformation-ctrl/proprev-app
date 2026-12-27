@@ -81,6 +81,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
             <label className="discret">au <input name="au" type="date" style={{ width: "auto" }} /></label>
             <button className="bouton principal" title="Sans dates : toute la session">Feuille d&apos;émargement (à imprimer ou archiver)</button>
           </form>
+          {ecrire && <Link className="bouton" href={`/sessions/${id}/mails`}>Mails aux candidats</Link>}
           {lecons.length > 0 && <a className="bouton" href={`/sessions/${id}/releve`} target="_blank">Relevé en ligne (PDF)</a>}
         </div>}
       </div>

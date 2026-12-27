@@ -68,6 +68,14 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Un document archivé est figé par la base. Pour le corriger : le retirer avec un motif et en refaire un, ou une « mention complémentaire ».
 - Tout mail d'un document passe par `envoyerEtTracer` : c'est la preuve d'envoi.
 
+## Mails aux candidats
+
+- Écran `/sessions/[id]/mails`, une session à la fois : rien ne part tant que personne ne l'a lancé (`sessions.mails.actif`). `src/lib/qualiopi/calendrier.ts` dit quoi, quand et avec quelles pièces (fonctions pures) ; l'écran et `candidats.ts` lisent ce même calendrier.
+- Règle de la direction : droits et devoirs, livret d'apprentissage et livret d'accueil ne partent qu'aux personnes en contrat d'apprentissage ou de professionnalisation. Les autres reçoivent seulement le règlement intérieur. C'est le type du dossier qui décide (`typeContrat`), jamais un choix à la main.
+- Le programme part avec le contrat ou la convention, pas avec la candidature. La convocation attend l'inscription et, si le contrat d'apprentissage est en signature, la signature.
+- Un candidat jamais accepté ne reçoit que la candidature et ses rappels. Les personnes d'un dossier automatique gardent les envois de `src/lib/suite`.
+- Les documents d'une même personne prêts le même jour partent dans un seul mail (`mailGroupe` dans `suivi.ts`).
+
 ## Dossiers automatiques
 
 - `src/lib/suite/etapes.ts` dit où en est un dossier (fonctions pures) ; l'écran et `moteur.ts` lisent les mêmes faits. Une nouvelle étape s'ajoute aux deux endroits.
