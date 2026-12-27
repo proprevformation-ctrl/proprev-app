@@ -134,6 +134,23 @@ export async function inscrire(id: string, f: FormData) {
   retour(id, "ok", `${ids.size} apprenant(s) inscrit(s).`);
 }
 
+/** Coordonnées et pièces manquantes d'un participant, corrigées depuis la session. */
+export async function modifierParticipant(id: string, apprenant: string, f: FormData) {
+  const { m, sb } = await gestion();
+  const nom = champ(f, "nom"), email = champ(f, "email")?.toLowerCase() ?? null, pieces = champ(f, "pieces_manquantes");
+  if (!nom) return retour(id, "erreur", "Le nom est obligatoire.");
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return retour(id, "erreur", "L'adresse mail n'est pas valable.");
+  if (pieces && /(?:\d[\s.]*){13}/.test(pieces)) return retour(id, "erreur", "N'écrivez pas de numéro de sécurité sociale ici : notez seulement qu'il manque.");
+  const { data: avant } = await sb.from("session_apprenants").select("apprenants(etat_dossier, pieces_manquantes)").eq("session_id", id).eq("apprenant_id", apprenant).maybeSingle();
+  if (!avant) return retour(id, "erreur", "Cette personne n'est pas inscrite à la session.");
+  const a = avant.apprenants as unknown as { etat_dossier: string; pieces_manquantes: string | null };
+  const etat_dossier = a.etat_dossier === "Abandon" ? "Abandon" : pieces ? "À compléter" : a.pieces_manquantes ? "Complet" : a.etat_dossier;
+  const { error } = await sb.from("apprenants").update({ nom, prenom: champ(f, "prenom"), email, telephone: champ(f, "telephone"), pieces_manquantes: pieces, etat_dossier }).eq("id", apprenant);
+  if (error) return retour(id, "erreur", error.message);
+  await journaliser(sb, m.id, "apprenant", apprenant, "modification", { session: id });
+  retour(id, "ok", "Participant enregistré.");
+}
+
 export async function desinscrire(id: string, apprenant: string) {
   const { m, sb } = await gestion();
   const { data: signes } = await sb.from("emargements").select("id, seances!inner(session_id)").eq("apprenant_id", apprenant).eq("seances.session_id", id).is("annule_le", null).limit(1);
