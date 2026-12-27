@@ -6,7 +6,7 @@ import { aujourdhuiParis } from "@/lib/dates";
 import { champ, dateFr } from "@/lib/format";
 import { journaliser } from "@/lib/journal";
 import { SORTES, type ReglagesMails, type SorteJoint } from "@/lib/qualiopi/calendrier";
-import { avancerCandidats, inscrireCandidat, lireCandidats, lireSessionQ } from "@/lib/qualiopi/candidats";
+import { avancerCandidats, inscrireCandidat, lireCandidats, lireSessionQ, noterRecus } from "@/lib/qualiopi/candidats";
 import { emailValide, lireBlocs } from "@/lib/qualiopi/contenu";
 import { infosSession, nomApprenant } from "@/lib/qualiopi/suivi";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -43,6 +43,18 @@ export async function reglerMails(id: string, _: Etat, f: FormData): Promise<Eta
     const n = mails.actif ? await avancerCandidats(supabaseAdmin(), id) : 0;
     revalidatePath(`/sessions/${id}/mails`);
     return { message: mails.actif ? `C'est en route${n ? ` : ${n} envoi(s) préparé(s)` : ""}. ${DEPART}` : "Enregistré. Rien ne part tant que vous n'avez pas lancé les mails." };
+  });
+}
+
+/** Candidatures et tests déjà rendus sur papier, par mail ou rangés dans le Drive : on ne les redemande pas. */
+export async function reglerRecus(id: string, _: Etat, f: FormData): Promise<Etat> {
+  return essayer(async () => {
+    const { m, sb } = await gestion(), s = await lireSessionQ(sb, id);
+    if (!s) return { erreur: "Session introuvable." };
+    const ids = (k: string) => f.getAll(k).map(String).filter((v) => UUID.test(v)), n = await noterRecus(sb, m.id, s, { candidature: ids("recu_candidature"), test: ids("recu_test") });
+    if (n.notes || n.retires) await journaliser(sb, m.id, "session", id, "documents déjà reçus", n);
+    revalidatePath(`/sessions/${id}/mails`);
+    return { message: `Enregistré. ${n.notes} document(s) noté(s) comme déjà reçus${n.retires ? `, ${n.retires} décoché(s)` : ""}. Ce qui est coché ne sera pas redemandé.` };
   });
 }
 

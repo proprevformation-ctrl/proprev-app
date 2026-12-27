@@ -5,7 +5,7 @@ import { client } from "@/data/pdc";
 import { MODELES, remplissentOuRecoivent, type Role } from "@/data/qualiopi";
 import { ajouterJours, aujourdhuiParis } from "../dates";
 import { lireBlocs, lireObjectifs } from "./contenu";
-import { dateAvisFin } from "./calendrier";
+import { dateAvisFin, DEJA_RECU, dejaRecu } from "./calendrier";
 import { infosSession, nomApprenant, organismeDe, reglages, type SessionQ } from "./suivi";
 
 export type Personne = { nom: string | null; email: string | null };
@@ -40,7 +40,7 @@ export async function inscrits(sb: SupabaseClient, sessionId: string) {
 }
 
 /** Crée un document et ses participants. Les adresses inconnues restent vides : l'écran du document les demande. */
-export async function creerUn(sb: SupabaseClient, par: string | null, cle: string, o: { session: SessionQ | null; cible: Cible; bloc?: number | null; envoyerLe?: string | null; joints?: string[]; membres?: Personne[]; signataire: Personne; suite?: string; inscription?: boolean }) {
+export async function creerUn(sb: SupabaseClient, par: string | null, cle: string, o: { session: SessionQ | null; cible: Cible; bloc?: number | null; envoyerLe?: string | null; joints?: string[]; membres?: Personne[]; signataire: Personne; suite?: string; inscription?: boolean; /** reçu autrement : gardé sans être envoyé */ recu?: boolean }) {
   const m = MODELES[cle], { apprenant: a, formateur: f, entreprise: e } = o.cible, qui = a ? nomApprenant(a) : f?.nom ?? e?.nom;
   const formateur = f ?? o.session?.formateurs ?? null;
   const personnes: Record<Role, () => Promise<Personne> | Personne> = {
@@ -49,7 +49,7 @@ export async function creerUn(sb: SupabaseClient, par: string | null, cle: strin
   };
   const { data: d, error } = await sb.from("documents_qualiopi").insert({
     modele: cle, titre: [m.nom + (o.bloc ? `, bloc ${o.bloc}` : ""), qui].filter(Boolean).join(" · "), indicateurs: m.indicateurs, session_id: o.session?.id ?? null, apprenant_id: a?.id ?? null, formateur_id: f?.id ?? null, entreprise_id: e?.id ?? null,
-    donnees: { ...(o.suite ? { suite: o.suite } : {}), ...(o.inscription ? { inscription: true } : {}), ...(o.session && parGroupe(cle) ? { stagiaires: await groupe(sb, o.session.id) } : {}) }, bloc: o.bloc ?? null, joints: o.joints ?? [], statut: o.envoyerLe ? "programme" : "brouillon", envoyer_le: o.envoyerLe ?? null, created_by: par,
+    donnees: { ...(o.suite ? { suite: o.suite } : {}), ...(o.inscription ? { inscription: true } : {}), ...(o.session && parGroupe(cle) ? { stagiaires: await groupe(sb, o.session.id) } : {}) }, bloc: o.bloc ?? null, joints: o.joints ?? [], ...(o.recu ? { statut: "annule", motif: DEJA_RECU } : { statut: o.envoyerLe ? "programme" : "brouillon" }), envoyer_le: o.envoyerLe ?? null, created_by: par,
   }).select("id").single();
   if (error) throw new Error(error.message);
   const roles = remplissentOuRecoivent(m), lignes = [];
@@ -72,6 +72,7 @@ type Deja = { id: string; modele: string | null; apprenant_id: string | null; fo
  * `suite` : lancé par l'enchaînement automatique d'un dossier. Il ne s'occupe que des stagiaires du dossier, rattrape les dates
  * déjà passées, suit la session si ses dates changent et n'écrit pas à une société un questionnaire par salarié.
  * `suite` sans dossier : lancé par les mails aux candidats (candidats.ts), pour les seules personnes inscrites. Un document annulé n'est pas recréé.
+ * Un document déjà reçu en dehors du Cockpit n'est jamais redemandé.
  */
 export async function programmer(sb: SupabaseClient, par: string | null, s: SessionQ, o: { alternance?: boolean; suite?: { dossier?: string; stagiaires: string[]; joints: string[] } } = {}) {
   if (!s.date_debut || !s.date_fin) throw new Error("Les dates de la session manquent.");
@@ -80,7 +81,7 @@ export async function programmer(sb: SupabaseClient, par: string | null, s: Sess
   const i = infosSession(s), blocs = lireBlocs(i.blocs, i.rncp), jour = aujourdhuiParis(), signataire = await signataireDe(sb, s), passes: string[] = [];
   const { data, error } = await sb.from("documents_qualiopi").select("id, modele, apprenant_id, formateur_id, statut, envoyer_le, joints, motif, donnees").eq("session_id", s.id);
   if (error) throw new Error(error.message);
-  const deja = (data as Deja[]).filter((d) => d.statut !== "annule" || (o.suite && !o.suite.dossier && d.motif !== RETIRE)), societes = new Set<string>();
+  const deja = (data as Deja[]).filter((d) => d.statut !== "annule" || dejaRecu(d) || (o.suite && !o.suite.dossier && d.motif !== RETIRE)), societes = new Set<string>();
   let n = 0;
   for (const [cle, x] of Object.entries(MODELES)) {
     if (!x.parcours || (x.alternance && !o.alternance)) continue;
