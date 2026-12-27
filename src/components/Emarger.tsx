@@ -5,7 +5,7 @@ import Pad from "./Pad";
 type P = { cle: string; nom: string; role: "apprenant" | "formateur" };
 
 /** Choisir son nom dans la liste (QR code, tablette) ou signer directement (lien personnel), puis signer. */
-export default function Emarger({ seance, passe, jeton, personnes, retour }: { seance: string; passe?: string; jeton?: string; personnes: P[]; retour?: string }) {
+export default function Emarger({ seance, passe, jeton, personnes, retour, libelleRetour = "Retour" }: { seance: string; passe?: string; jeton?: string; personnes: P[]; retour?: string; libelleRetour?: string }) {
   const [choix, setChoix] = useState<P | null>(jeton ? personnes[0] : null);
   const [trace, setTrace] = useState<string | null>(null);
   const [signes, setSignes] = useState<string[]>([]);
@@ -27,9 +27,9 @@ export default function Emarger({ seance, passe, jeton, personnes, retour }: { s
 
   if (etat === "ok") return (
     <section className="panneau" style={{ display: "grid", gap: 12 }}>
-      <p className="message ok"><b>C&apos;est signé.</b> Merci {choix?.nom}, votre présence est enregistrée.</p>
+      <p className="message ok"><b>C&apos;est signé.</b> Merci {choix?.nom}, votre signature est enregistrée.{choix?.role === "apprenant" && " Le formateur confirmera votre présence."}</p>
       {tablette && <button className="bouton principal" onClick={() => { setChoix(null); setTrace(null); setEtat(""); }}>Personne suivante</button>}
-      {retour && <a className="bouton" href={retour}>Retour</a>}
+      {retour && <a className="bouton" href={retour}>{libelleRetour}</a>}
     </section>
   );
   if (!choix) {

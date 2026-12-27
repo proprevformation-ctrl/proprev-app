@@ -91,7 +91,7 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
   const incomplet = (s: (typeof salaries)[number]) => controles.some((v) => v.titre === nomSalarie(s.donnees) && v.niveau === "bloquant");
   const dernier = salaries.at(-1);
   const resteDemande = controles.filter((v) => v.niveau === "bloquant" && !deSalarie.has(v.titre)), resteSalaries = salaries.filter(incomplet).length;
-  const attendues = (session?.seances.length ?? 0) * (salaries.length + 1), signees = (session?.seances ?? []).reduce((t, s) => t + salaries.filter((y) => s.emargements.some((e) => e.apprenant_id === y.apprenant_id)).length + (s.emargements.some((e) => e.formateur_id) ? 1 : 0), 0);
+  const attendues = (session?.seances.length ?? 0) * (salaries.length + 1), signees = (session?.seances ?? []).reduce((t, s) => t + salaries.filter((y) => s.emargements.some((e) => e.apprenant_id === y.apprenant_id && e.confirme_le)).length + (s.emargements.some((e) => e.formateur_id) ? 1 : 0), 0);
   const e = (id: string, titre: string, etat: EtapeSuivie["etat"], detail: string): EtapeSuivie => ({ id, titre, etat, detail });
   /** Ce qui bloque, regroupé par fiche. */
   const regrouper = (l: Controle[]) => {
@@ -238,8 +238,8 @@ export default async function FicheDemande({ params }: PageProps<"/dossiers/pdc/
         {!prete || !seances ? <p className="discret">Les feuilles seront prêtes dès que la demande et les salariés seront complets.</p> : <>
           {!direct && !ACCORDES.includes(dossier.statut) && <p className="message alerte">L&apos;accord de l&apos;OPCO n&apos;est pas encore noté dans le dossier. Attendez-le avant de commencer la formation.</p>}
           {session && cle(session.seances) !== cle(seances) && <p className="message alerte" style={{ marginTop: 8 }}>Les demi-journées de la session ne sont pas celles de la demande. Corrigez-les dans la session, ou prévenez l&apos;OPCO si les dates ont changé.</p>}
-          <table style={{ margin: "10px 0" }}><thead><tr><th>Date</th><th>Demi-journée</th>{session && <th>Signatures</th>}</tr></thead><tbody>{(session?.seances ?? seances).map((s, i) => (
-            <tr key={i}><td>{dateFr(s.date)}</td><td>{heureFr(s.debut)} à {heureFr(s.fin)}</td>{session && <td>{session.seances[i].emargements.filter((e) => salaries.some((y) => y.apprenant_id === e.apprenant_id)).length} sur {salaries.length}{session.seances[i].emargements.some((e) => e.formateur_id) ? ", formateur signé" : ""}</td>}</tr>
+          <table style={{ margin: "10px 0" }}><thead><tr><th>Date</th><th>Demi-journée</th>{session && <th>Présences confirmées</th>}</tr></thead><tbody>{(session?.seances ?? seances).map((s, i) => (
+            <tr key={i}><td>{dateFr(s.date)}</td><td>{heureFr(s.debut)} à {heureFr(s.fin)}</td>{session && <td>{session.seances[i].emargements.filter((e) => e.confirme_le && salaries.some((y) => y.apprenant_id === e.apprenant_id)).length} sur {salaries.length}{session.seances[i].emargements.some((e) => e.formateur_id) ? ", formateur signé" : ""}</td>}</tr>
           ))}</tbody></table>
           <div className="barre">
             <a className={"bouton" + (session ? " principal" : "")} href={`/dossiers/pdc/${id}/document/emargement`} target="_blank" rel="noopener">Feuille d&apos;émargement (PDF)</a>

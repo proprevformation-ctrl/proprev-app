@@ -15,7 +15,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/seances/[id]
   const base = (process.env.APP_URL || new URL(request.url).origin).replace(/\/$/, "");
   return Response.json({
     etat,
+    confirmer: g.role === "lien_formateur",
     qr: etat === "ouverte" ? await QRCode.toString(`${base}/emarger/${id}?c=${codeQr(g.seance)}`, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) : null,
-    personnes: toutes.map((p) => { const e = par.get(p.cle); return { cle: p.cle, nom: p.nom, role: p.role, emargement: e ? { id: e.id, mode: e.mode, signe_le: e.signe_le } : null }; }),
+    personnes: toutes.map((p) => { const e = par.get(p.cle); return { cle: p.cle, nom: p.nom, role: p.role, emargement: e ? { id: e.id, mode: e.mode, signe_le: e.signe_le, confirme: Boolean(e.confirme_le) } : null }; }),
   }, { headers: { "cache-control": "no-store" } });
 }

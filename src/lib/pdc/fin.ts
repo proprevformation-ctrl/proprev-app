@@ -10,8 +10,8 @@ import { BLEU, LARGEUR_UTILE, MARGE, nouveauPapier, ROUGE, VERT_VIF } from "./pa
 import { adresseSociete, civilite, dureeMinutes, heureFr, horaires, lieu, nomModele, type Demi, type Salarie } from "./regles";
 
 export type Stagiaire = Salarie & { fin: Fin };
-/** Séance à émarger ; `signatures` : images des signatures faites dans le Cockpit, par personne. */
-export type SeanceFeuille = Demi & { formateur?: string; signatures?: Map<string, Uint8Array | "papier">; close?: boolean };
+/** Séance à émarger ; `signatures` : images des signatures faites dans le Cockpit, par personne ; `nonConfirmes` : signatures sans présence confirmée par le formateur. */
+export type SeanceFeuille = Demi & { formateur?: string; signatures?: Map<string, Uint8Array | "papier">; nonConfirmes?: Set<string>; close?: boolean };
 
 /** Feuille d'émargement du modèle : une page par jour, matin et après-midi. Vide pour signer sur papier, ou avec les signatures du Cockpit. */
 export async function feuillePdc(d: Donnees, salaries: (Salarie & { apprenant_id: string })[], o: Donnees, seances: SeanceFeuille[]) {
@@ -21,8 +21,8 @@ export async function feuillePdc(d: Donnees, salaries: (Salarie & { apprenant_id
   for (const [i, date] of dates.entries()) {
     const jour = seances.filter((s) => s.date === date), matin = jour.filter((s) => s.debut < "13:00"), aprem = jour.filter((s) => s.debut >= "13:00");
     const total = nb(jour.reduce((t, s) => t + dureeMinutes(s), 0) / 60), quand = (l: SeanceFeuille[]) => l.map((s) => `de ${heureFr(s.debut)} à ${heureFr(s.fin)}`).join(", ") || "—";
-    // une fois la journée clôturée, le total ne compte que les demi-journées signées
-    const suivies = (a: string) => nb(jour.filter((q) => !q.close || q.signatures?.has(`a:${a}`)).reduce((t, q) => t + dureeMinutes(q), 0) / 60);
+    // une fois la journée clôturée, le total ne compte que les demi-journées signées et confirmées par le formateur
+    const suivies = (a: string) => nb(jour.filter((q) => !q.close || (q.signatures?.has(`a:${a}`) && !q.nonConfirmes?.has(`a:${a}`))).reduce((t, q) => t + dureeMinutes(q), 0) / 60);
     const cellule = async (l: SeanceFeuille[], cle: string) => {
       const images: PDFImage[] = [], mots: string[] = [];
       for (const s of l) {
@@ -39,9 +39,11 @@ export async function feuillePdc(d: Donnees, salaries: (Salarie & { apprenant_id
       texte(["Intitulé de la formation : ", [d.intitule]]);
       texte(["Date : JOUR ", [String(i + 1)], " / ", [String(dates.length)], " — ", [dateFr(date)], " — soit ", [total], " heures"]);
       texte(["Lieu de la formation : ", [lieu(d)]], { apres: 16 });
+      // signé par le stagiaire, mais le formateur n'a pas confirmé qu'il était là : dit à côté du nom, pour ne pas couvrir la signature
+      const sansConfirmation = (a: string) => { const l = [matin, aprem].flatMap((m, j) => (m.some((q) => q.nonConfirmes?.has(`a:${a}`)) ? [j ? "après-midi" : "matin"] : [])); return l.length ? `\nPrésence non confirmée : ${l.join(", ")}` : ""; };
       const rangs = [];
       for (const s of salaries.slice(k, k + PAR_PAGE)) rangs.push([
-        { t: nomModele(s.donnees), gras: true }, { t: client(d) === "particulier" ? "Particulier" : `${d.denomination}\n${d.siret.replace(/\s/g, "")}`, gras: true },
+        { t: nomModele(s.donnees) + sansConfirmation(s.apprenant_id), gras: true }, { t: client(d) === "particulier" ? "Particulier" : `${d.denomination}\n${d.siret.replace(/\s/g, "")}`, gras: true },
         await cellule(matin, `a:${s.apprenant_id}`), await cellule(aprem, `a:${s.apprenant_id}`), { t: `${suivies(s.apprenant_id)} h`, gras: true },
       ]);
       pdf.tableau(["Prénom et nom du stagiaire", "Entreprise", `Signature matin\n${quand(matin)}`, `Signature après-midi\n${quand(aprem)}`, "Total\nheures"], rangs, [203, 143, 162, 162, 83], 50);

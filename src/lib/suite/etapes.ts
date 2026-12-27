@@ -141,14 +141,14 @@ export function etapes(f: Faits): Etape[] {
   else mettre("avant", "Convocation", "cours", "Session et convocations en préparation.", qualiopi);
 
   // 5. Émargement
-  const seances = session?.seances ?? [], attendues = seances.length * (x.salaries_pdc.length + 1), signees = seances.reduce((t, s) => t + x.salaries_pdc.filter((y) => s.emargements.some((e) => e.apprenant_id === y.apprenant_id)).length + (s.emargements.some((e) => e.formateur_id) ? 1 : 0), 0);
+  const seances = session?.seances ?? [], attendues = seances.length * (x.salaries_pdc.length + 1), signees = seances.reduce((t, s) => t + x.salaries_pdc.filter((y) => s.emargements.some((e) => e.apprenant_id === y.apprenant_id && e.confirme_le)).length + (s.emargements.some((e) => e.formateur_id) ? 1 : 0), 0);
   const aRevoir = seances.filter((s) => passee(s, f.maintenant) && s.date < jour && !s.cloturee_le), lienSession = session ? `/sessions/${session.id}` : undefined;
   if (session && !f.memesDates && !finNotee(f)) mettre("emargement", "Émargement", "action", "Les demi-journées de la session ne sont plus celles du document signé. Corrigez la session, ou refaites le document.", lienSession);
-  else if (toutClos(f)) mettre("emargement", "Émargement", "fait", signees === attendues ? "Signé par tout le monde." : `Clôturé, ${pluriel(signees, "signature")} sur ${attendues}.`, lienSession);
+  else if (toutClos(f)) mettre("emargement", "Émargement", "fait", signees === attendues ? "Signé par tout le monde, présences confirmées." : `Clôturé, ${signees} sur ${attendues} signatures validées.`, lienSession);
   else if (finNotee(f)) mettre("emargement", "Émargement", "fait", "Heures notées d'après les feuilles signées.", `${fiche}#fin`);
-  else if (aRevoir.length) mettre("emargement", "Émargement", "action", `${pluriel(aRevoir.length, "demi-journée")} sans toutes les signatures : ajoutez la feuille papier, ou clôturez si quelqu'un était absent.`, lienSession);
+  else if (aRevoir.length) mettre("emargement", "Émargement", "action", `${pluriel(aRevoir.length, "demi-journée")} à terminer : le formateur confirme les présents depuis son lien, ajoutez la feuille papier si besoin, puis clôturez.`, lienSession);
   else if (!seances.length) mettre("emargement", "Émargement", "attente", d.debut ? `Le ${dateFr(d.debut)}.` : "Pendant la formation.");
-  else mettre("emargement", "Émargement", seances[0].date <= jour ? "cours" : "attente", seances[0].date <= jour ? `${pluriel(signees, "signature")} sur ${attendues}. Chacun reçoit son lien à chaque demi-journée.` : `Chacun reçoit son lien par mail à chaque demi-journée, à partir du ${dateFr(seances[0].date)}.`, lienSession);
+  else mettre("emargement", "Émargement", seances[0].date <= jour ? "cours" : "attente", seances[0].date <= jour ? `${signees} sur ${attendues} signatures validées. Chacun reçoit son lien à chaque demi-journée.` : `Chacun reçoit son lien par mail à chaque demi-journée, à partir du ${dateFr(seances[0].date)}.`, lienSession);
 
   // 6. Évaluations
   const acquis = f.docs.find((y) => y.modele === "acquis" && y.statut !== "annule"), fini = terminee(f);
@@ -199,7 +199,7 @@ export function incoherences(f: Faits): string[] {
   const doc = ficheAcquis(f);
   if (!doc || !f.session) return [];
   return f.x.salaries_pdc.flatMap((s) => {
-    const r = resultat(doc, s.apprenant_id), present = f.session!.seances.some((q) => q.emargements.some((e) => e.apprenant_id === s.apprenant_id)), n = nomSalarie(s.donnees);
-    return r === "absent" && present ? [`${n} a signé des demi-journées, mais le formateur l'a noté absent.`] : r !== "absent" && !present ? [`${n} a un résultat, mais n'a signé aucune demi-journée.`] : [];
+    const r = resultat(doc, s.apprenant_id), present = f.session!.seances.some((q) => q.emargements.some((e) => e.apprenant_id === s.apprenant_id && e.confirme_le)), n = nomSalarie(s.donnees);
+    return r === "absent" && present ? [`${n} a des présences confirmées, mais le formateur l'a noté absent dans l'évaluation.`] : r !== "absent" && !present ? [`${n} a un résultat, mais aucune présence signée et confirmée.`] : [];
   });
 }

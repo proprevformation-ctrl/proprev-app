@@ -6,7 +6,7 @@ import { lienEspace } from "@/lib/acces";
 import { moi, peutEcrire } from "@/lib/auth";
 import { duree } from "@/lib/cours";
 import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
-import { etatSeance, horaire, LIBELLES_ETAT, nomComplet, type Seance } from "@/lib/emargement";
+import { aConfirmer, estPresent, etatSeance, horaire, LIBELLES_ETAT, nomComplet, type Seance } from "@/lib/emargement";
 import { dateFr, dateHeureFr } from "@/lib/format";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { ajouterPeriode, ajouterSeance, choisirCours, desinscrire, envoyerLiens, inscrire, modifierParticipant, modifierSession, partagerDocument, remplacerLien, retirerCours, supprimerPeriode, supprimerSeance } from "../actions";
@@ -21,7 +21,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
   const { data: s } = await sb.from("sessions").select("*, formateurs(id, nom, email)").eq("id", id).maybeSingle();
   if (!s) notFound();
   const [{ data: seances }, { data: ins }, { data: docs }, { data: sc }, { data: formateurs }, { data: organismes }, { data: tousCours }, { data: apprenantsTous }, { data: dossiers }] = await Promise.all([
-    sb.from("seances").select("id, session_id, date, debut, fin, formateur_id, cloturee_le, cloturee_par, emargements(apprenant_id, formateur_id, annule_le)").eq("session_id", id).order("date").order("debut"),
+    sb.from("seances").select("id, session_id, date, debut, fin, formateur_id, cloturee_le, cloturee_par, emargements(apprenant_id, formateur_id, annule_le, confirme_le)").eq("session_id", id).order("date").order("debut"),
     sb.from("session_apprenants").select("apprenants(id, nom, prenom, email, telephone, pieces_manquantes)").eq("session_id", id),
     sb.from("documents_session").select("id, type, titre, created_at, depose_par").eq("session_id", id).order("created_at", { ascending: false }),
     sb.from("session_cours").select("cours(id, titre, publie, lecons(id))").eq("session_id", id),
@@ -41,7 +41,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
     ecrire ? sb.from("acces").select("apprenant_id, formateur_id, jeton, envoye_le").is("revoque_le", null).or([ids.length ? `apprenant_id.in.(${ids.join(",")})` : "", s.formateur_id ? `formateur_id.eq.${s.formateur_id}` : ""].filter(Boolean).join(",") || "id.is.null") : Promise.resolve({ data: [] as { apprenant_id: string | null; formateur_id: string | null; jeton: string; envoye_le: string | null }[] }),
   ]);
   const formateur = s.formateurs as unknown as { id: string; nom: string; email: string | null } | null;
-  type S = Omit<Seance, "secret"> & { emargements: { apprenant_id: string | null; formateur_id: string | null; annule_le: string | null }[] };
+  type S = Omit<Seance, "secret"> & { emargements: { apprenant_id: string | null; formateur_id: string | null; annule_le: string | null; confirme_le: string | null }[] };
   const lesSeances = (seances ?? []) as S[];
   const actives = (x: S) => x.emargements.filter((e) => !e.annule_le);
   const passees = lesSeances.filter((x) => etatSeance(x) !== "a_venir");
@@ -54,7 +54,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
     const l = actives(x), etat = etatSeance(x);
     return (
       <tr key={x.id}><td>{dateFr(x.date)}<br /><span className="discret">{horaire(x)}</span></td>
-        <td>{l.filter((e) => e.apprenant_id).length} élève(s) sur {apprenants.length}<br /><span className="discret">{l.some((e) => e.formateur_id) ? "formateur signé" : "formateur pas signé"}</span></td>
+        <td>{l.filter(estPresent).length} présent(s) sur {apprenants.length}{l.some(aConfirmer) && <> <span className="pastille warn">{l.filter(aConfirmer).length} {etat === "close" ? "non confirmé(s)" : "à confirmer"}</span></>}<br /><span className="discret">{l.some((e) => e.formateur_id) ? "formateur signé" : "formateur pas signé"}</span></td>
         <td><span className={"pastille " + (etat === "close" ? "ok" : etat === "passee" ? "warn" : etat === "ouverte" ? "info" : "")}>{LIBELLES_ETAT[etat]}</span></td>
         <td><div className="barre">{m.role !== "commercial" && <Link className="bouton petit" href={`/sessions/${id}/qr/${x.id}`}>{etat === "close" ? "Voir" : "QR code, mail et papier"}</Link>}
           {ecrire && !x.emargements.length && etat !== "close" && <form action={supprimerSeance.bind(null, id, x.id)}><button className="bouton petit danger">Supprimer</button></form>}</div></td></tr>
@@ -118,7 +118,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
         <table><tbody>
           {formateur && <tr><td><b>{formateur.nom}</b> <span className="pastille info">formateur</span><br /><span className="discret">{formateur.email ?? "sans e-mail"}</span></td><td /><td>{lien("formateur", formateur.id, formateur.nom)}</td></tr>}
           {apprenants.map((a) => {
-            const presences = passees.filter((x) => actives(x).some((e) => e.apprenant_id === a.id)).length;
+            const presences = passees.filter((x) => actives(x).some((e) => e.apprenant_id === a.id && estPresent(e))).length;
             const p = (prog ?? []).filter((x) => x.apprenant_id === a.id);
             return (
               <tr key={a.id}><td><b>{nomComplet(a)}</b><br /><span className="discret">{a.email ?? "sans e-mail"}{ecrire && <><br />{a.telephone ?? "sans téléphone"}</>}</span>

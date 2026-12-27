@@ -2,7 +2,7 @@ import "server-only";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { duree } from "./cours";
-import { cleEmargement, etatSeance, horaire, nomComplet, type Emargement, type Personne, type Seance } from "./emargement";
+import { aConfirmer, cleEmargement, etatSeance, horaire, nomComplet, type Emargement, type Personne, type Seance } from "./emargement";
 import { dateFr, dateHeureFr } from "./format";
 import { latin } from "./signature";
 import { supabaseAdmin } from "./supabase/admin";
@@ -98,11 +98,12 @@ export async function feuilleEmargement(sb: SupabaseClient, id: string, du = "00
           p.drawImage(images.get(e.id)!, { x: gx + 5, y: y + ligH - bas - 2, ...t });
         } else if (e) ecrire(p, "Voir feuille papier", gx + 5, y + 14, { taille: 7, largeur: colL - 10 });
         else if (etatSeance(x) === "close") ecrire(p, "Absent", gx + 5, y + 12, { gris: true });
+        if (e?.apprenant_id) ecrire(p, aConfirmer(e) ? "Présence non confirmée" : "Présence confirmée", gx + 5, y + 2, { taille: 5.5, gris: !aConfirmer(e), gras: aConfirmer(e), largeur: colL - 10 });
       };
       lignes.forEach((q, k) => {
         const y = haut - 26 - (k + 1) * ligH;
         ecrire(p, q.nom, M + 4, y + 12, { taille: 9, largeur: nomL - 8 });
-        cols.forEach((x, i) => caseSignature(x.liste.find((e) => cleEmargement(e) === q.cle), x, M + nomL + i * colL, y, 28));
+        cols.forEach((x, i) => caseSignature(x.liste.find((e) => cleEmargement(e) === q.cle), x, M + nomL + i * colL, y, 22));
       });
       ecrire(p, "Formateur", M + 4, yBas + 12, { taille: 9, gras: true });
       cols.forEach((x, i) => {
@@ -122,7 +123,7 @@ export async function feuilleEmargement(sb: SupabaseClient, id: string, du = "00
     ligne(`${dateFr(x.date)}, ${horaire(x)} · ${x.cloturee_le ? `clôturée par ${x.cloturee_par} le ${dateHeureFr(x.cloturee_le)}` : "pas encore clôturée"}`, M, { gras: true }); y -= 11;
     if (x.empreinte_cloture) { ligne(`Empreinte de clôture (SHA-256) : ${x.empreinte_cloture}`, M, { taille: 7, gris: true }); y -= 11; }
     for (const e of [...x.liste].sort((a, b) => a.signe_le.localeCompare(b.signe_le))) {
-      ligne(`${e.formateurs ? `${e.formateurs.nom} (formateur)` : noms.get(cleEmargement(e)) ?? "Personne retirée de la session"} · ${e.mode === "papier" ? `feuille scannée enregistrée le ${dateHeureFr(e.signe_le)}` : `signé le ${dateHeureFr(e.signe_le)} · ${MODES[e.mode]} · adresse IP ${e.ip}`}${e.empreinte ? ` · empreinte ${e.empreinte.slice(0, 16)}` : ""}`, M + 10, { taille: 7.5 });
+      ligne(`${e.formateurs ? `${e.formateurs.nom} (formateur)` : noms.get(cleEmargement(e)) ?? "Personne retirée de la session"} · ${e.mode === "papier" ? `feuille scannée enregistrée le ${dateHeureFr(e.signe_le)}` : `signé le ${dateHeureFr(e.signe_le)} · ${MODES[e.mode]} · adresse IP ${e.ip}`}${e.empreinte ? ` · empreinte ${e.empreinte.slice(0, 16)}` : ""}${!e.apprenant_id ? "" : e.confirme_le ? ` · présence confirmée par ${e.confirme_par} le ${dateHeureFr(e.confirme_le)}` : " · PRÉSENCE NON CONFIRMÉE PAR LE FORMATEUR"}`, M + 10, { taille: 7.5 });
       y -= 11;
     }
     y -= 5;
