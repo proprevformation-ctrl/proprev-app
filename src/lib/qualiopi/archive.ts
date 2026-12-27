@@ -8,12 +8,13 @@ import { nomFichier } from "./contenu";
 type Personne = { nom: string | null; email: string };
 
 /** Envoie un mail et en garde la trace exacte (sans le lien personnel) : c'est la preuve d'envoi demandée en audit. */
-export async function envoyerEtTracer(admin: SupabaseClient, documentId: string, p: Personne, m: { sujet: string; texte: string; pieces?: PieceJointe[] }) {
+export async function envoyerEtTracer(admin: SupabaseClient, documentId: string | string[], p: Personne, m: { sujet: string; texte: string; pieces?: PieceJointe[] }) {
   await envoyerMail({ a: p.email, ...m });
-  const { error } = await admin.from("envois_qualiopi").insert({
-    document_id: documentId, nom: p.nom, destinataire: p.email, sujet: m.sujet, pieces: m.pieces?.map((x) => x.nom) ?? [],
+  // un mail peut porter plusieurs documents : chacun garde sa preuve
+  const { error } = await admin.from("envois_qualiopi").insert([documentId].flat().map((id) => ({
+    document_id: id, nom: p.nom, destinataire: p.email, sujet: m.sujet, pieces: m.pieces?.map((x) => x.nom) ?? [],
     texte: m.texte.replace(/https?:\/\/\S+\/(document|signer)\/[0-9a-f]{48}/g, "[lien personnel]"),
-  });
+  })));
   if (error) console.error("Preuve d'envoi non enregistrée :", error.message);
 }
 

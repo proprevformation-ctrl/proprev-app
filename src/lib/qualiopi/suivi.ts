@@ -7,23 +7,25 @@ import { ouvrirCircuit, rappelerSignatures } from "../circuit";
 import { aujourdhuiParis } from "../dates";
 import { maintenantParis } from "../emargement";
 import { dateFr } from "../format";
+import type { PieceJointe } from "../mail";
 import { archiver, archiverSigne, envoyerEtTracer, lirePieces } from "./archive";
-import { developper, emailValide, lireBlocs, remplissent, type Reponses, type Variables } from "./contenu";
+import type { ReglagesMails } from "./calendrier";
+import { developper, emailValide, lireBlocs, nomFichier, remplissent, type Reponses, type Variables } from "./contenu";
 import { ajouterPageSignatures, pdfDocument } from "./pdf";
 
 export type Participant = { id: string; role: string; ordre: number; nom: string | null; email: string | null; jeton: string; reponses: Reponses; envoye_le: string | null; relances: number; recu_le: string | null; expire_le: string | null; erreur: string | null; updated_at: string };
 type Entreprise = { id: string; nom: string; dirigeant: string | null };
 type Formateur = { id: string; nom: string; email: string | null; siret: string | null; nda: string | null };
 type OrganismeQ = Organisme & { qualiopi_infos: Donnees };
-export type SessionQ = { id: string; intitule: string; date_debut: string | null; date_fin: string | null; lieu: string | null; distanciel: boolean; qualiopi_infos: Donnees; formations: { intitule: string; duree_heures: number | null; code_certification: string | null; objectifs: string | null } | null; organismes: OrganismeQ | null; formateurs: Formateur | null };
+export type SessionQ = { id: string; intitule: string; date_debut: string | null; date_fin: string | null; lieu: string | null; distanciel: boolean; qualiopi_infos: Donnees; mails: ReglagesMails; examen_alerte: string | null; formations: { intitule: string; duree_heures: number | null; code_certification: string | null; objectifs: string | null; programme: string | null } | null; organismes: OrganismeQ | null; formateurs: Formateur | null };
 export type DocumentQ = {
-  id: string; modele: string | null; titre: string; indicateurs: number[]; bloc: number | null; joints: string[]; donnees: { stagiaires?: { id: string; nom: string }[]; suite?: string }; statut: string; envoyer_le: string | null; erreur: string | null; groupe: string | null; fichier: string | null; empreinte: string | null;
+  id: string; modele: string | null; titre: string; indicateurs: number[]; bloc: number | null; joints: string[]; donnees: { stagiaires?: { id: string; nom: string }[]; suite?: string; inscription?: boolean }; statut: string; envoyer_le: string | null; erreur: string | null; groupe: string | null; fichier: string | null; empreinte: string | null;
   archive_le: string | null; expire_le: string | null; motif: string | null; created_by: string | null; created_at: string; updated_at: string; session_id: string | null;
   sessions: SessionQ | null; apprenants: { id: string; nom: string; prenom: string | null; email: string | null; entreprises: Entreprise | null } | null; formateurs: Formateur | null; entreprises: Entreprise | null;
   participants_qualiopi: Participant[]; pieces_qualiopi: { id: string; role: string; cle: string; nom: string; fichier: string; type: string }[];
 };
 const ORGA = "id, nom, siret, nda, uai, adresse, cfa, qualiopi_infos", FORM = "id, nom, email, siret, nda";
-export const COLONNES_SESSION = `id, intitule, date_debut, date_fin, lieu, distanciel, qualiopi_infos, formations(intitule, duree_heures, code_certification, objectifs), organismes(${ORGA}), formateurs(${FORM})`;
+export const COLONNES_SESSION = `id, intitule, date_debut, date_fin, lieu, distanciel, qualiopi_infos, mails, examen_alerte, formations(intitule, duree_heures, code_certification, objectifs, programme), organismes(${ORGA}), formateurs(${FORM})`;
 const COLONNES = `*, sessions(${COLONNES_SESSION}), apprenants(id, nom, prenom, email, entreprises(id, nom, dirigeant)), formateurs(${FORM}), entreprises(id, nom, dirigeant), participants_qualiopi(*), pieces_qualiopi(id, role, cle, nom, fichier, type)`;
 
 export async function lireDocument(sb: SupabaseClient, id: string): Promise<DocumentQ | null> {
@@ -55,7 +57,7 @@ export const infosSession = (s: SessionQ): Donnees => {
 const LIBELLES: Record<string, string> = Object.fromEntries([
   ...[...REGLAGES_ORGANISME, ...REGLAGES_SESSION].map((r) => [r.k, r.l]),
   ["debut", "Début de la session"], ["fin", "Fin de la session"], ["lieu", "Lieu de la session"], ["siret", "SIRET de l'organisme"], ["nda", "Déclaration d'activité de l'organisme"], ["organisme_adresse", "Adresse de l'organisme"],
-  ["signataire", "Personne qui signe pour l'organisme"], ["tribunal", "Tribunal compétent (Alternance > Identité du CFA)"], ["formateur", "Formateur"], ["formateur_siret", "SIRET du formateur"], ["formateur_nda", "Déclaration d'activité du formateur"], ["bloc", "Bloc concerné"], ["apprenant", "Apprenant"], ["stagiaires", "Stagiaires inscrits dans la session"],
+  ["signataire", "Personne qui signe pour l'organisme"], ["tribunal", "Tribunal compétent (Alternance > Identité du CFA)"], ["formateur", "Formateur"], ["formateur_siret", "SIRET du formateur"], ["formateur_nda", "Déclaration d'activité du formateur"], ["examen_date", "Date de l'examen"], ["examen_heure", "Heure de l'examen"], ["examen_lieu", "Lieu de l'examen"], ["bloc", "Bloc concerné"], ["apprenant", "Apprenant"], ["stagiaires", "Stagiaires inscrits dans la session"],
 ]);
 
 /** Le document tel qu'il est maintenant : sections remplies, informations qui manquent. Null pour une pièce déposée. */
@@ -66,6 +68,8 @@ export async function contenu(sb: SupabaseClient, d: DocumentQ) {
   const v: Variables = {
     ...is, ...infos, ...(is.acces ? { acces: is.acces } : {}), rncp: is.rncp ?? "", formation: is.formation ? is.formation + (is.rncp ? ` (RNCP${is.rncp.replace(/\D/g, "")})` : "") : "",
     debut: s?.date_debut ? dateFr(s.date_debut) : "", fin: s?.date_fin ? dateFr(s.date_fin) : "", lieu: s ? s.lieu ?? (s.distanciel ? "à distance" : "") : "",
+    examen_date: s?.mails.examen_date ? dateFr(s.mails.examen_date) : "", examen_heure: s?.mails.examen_heure ?? "", examen_lieu: s?.mails.examen_lieu ?? "",
+    examen: is.examen || [s?.mails.examen_date && dateFr(s.mails.examen_date), s?.mails.examen_lieu].filter(Boolean).join(", "),
     apprenant: d.apprenants ? nomApprenant(d.apprenants) : qui("apprenant"), entreprise: d.apprenants?.entreprises?.nom ?? d.entreprises?.nom ?? "Non renseignée", tuteur: qui("entreprise") || "Non renseigné",
     formateur: f?.nom ?? qui("formateur"), formateur_siret: f?.siret ?? "", formateur_nda: f?.nda ?? "", bloc: d.bloc ? blocs[d.bloc - 1]?.titre ?? "" : "",
     organisme: cfa.denomination ?? "", organisme_adresse: adresse, siret: cfa.siret ?? "", nda: cfa.nda ?? "", signataire: infos.signataire_nom, tribunal: cfa.tribunal ?? "",
@@ -108,22 +112,42 @@ export async function rendre(sb: SupabaseClient, d: DocumentQ, vierge = false) {
 
 export const lienDocument = (jeton: string) => `${(process.env.APP_URL ?? "").replace(/\/$/, "")}/document/${jeton}`;
 
-export async function mailRemplir(admin: SupabaseClient, d: DocumentQ, p: Participant, relance: boolean) {
-  const m = MODELES[d.modele!], formation = d.sessions ? infosSession(d.sessions).formation : "";
-  await envoyerEtTracer(admin, d.id, { nom: p.nom, email: p.email! }, {
-    sujet: `${relance ? "Rappel : à" : "À"} remplir : ${d.titre}`,
-    texte: `Bonjour ${p.nom ?? ""},\n\n${relance ? "Nous n'avons pas encore reçu votre réponse pour" : "Merci de remplir"} le document « ${m.nom} »${formation ? `, pour la formation « ${formation} »` : ""}.\n\nOuvrez ce lien personnel${m.minutes ? ` (environ ${m.minutes} minutes)` : ""} :\n${lienDocument(p.jeton)}\n\nVous pouvez enregistrer et revenir plus tard avec le même lien.${m.signent?.includes(p.role as Role) ? " Vous pourrez ensuite signer en ligne." : ""} Ce lien vous est propre : ne le transférez pas.\n\nBien cordialement,\nL'équipe Proprev Formation`,
-    pieces: relance ? [] : await lirePieces(admin, d.joints),
+type Envoi = { d: DocumentQ; p: Participant };
+/** Programme de la formation, joint aux documents d'inscription : il part le même jour que le contrat. */
+async function programmeDe(admin: SupabaseClient, d: DocumentQ): Promise<PieceJointe[]> {
+  if (!d.donnees.inscription) return [];
+  const f = d.sessions?.formations, { data } = f?.programme ? await admin.storage.from("documents").download(f.programme) : { data: null };
+  if (!f || !data) throw new Error("Le programme manque : déposez-le dans Formations et programmes, puis relancez l'envoi.");
+  return [{ nom: `${nomFichier(`Programme ${f.intitule}`)}.pdf`, contenu: Buffer.from(await data.arrayBuffer()), type: "application/pdf" }];
+}
+const RAISONS: [(d: DocumentQ) => boolean, string, (f: string) => string][] = [
+  [(d) => !!d.donnees.inscription, "Votre inscription : programme et documents", (f) => `Votre inscription${f.replace(" pour ", " à ")} se prépare. Vous trouverez en pièces jointes le programme et les documents à lire avant de vous engager. Le contrat ou la convention à signer arrive dans un autre mail.`],
+  [(d) => d.modele === "candidature", "Votre candidature : documents à remplir", (f) => `Merci pour votre candidature${f.replace(" pour ", " à ")}. Lisez les documents joints, puis remplissez ce qui suit : nous vous recontactons ensuite pour un entretien.`],
+];
+export const mailRemplir = (admin: SupabaseClient, d: DocumentQ, p: Participant, relance: boolean) => mailGroupe(admin, [{ d, p }], relance);
+/** Un seul mail pour tous les documents qu'une même personne doit remplir le même jour. */
+async function mailGroupe(admin: SupabaseClient, lot: Envoi[], relance: boolean) {
+  const { d, p } = lot[0], m = MODELES[d.modele!], seul = lot.length === 1, formation = d.sessions ? infosSession(d.sessions).formation : "", pour = formation ? ` pour la formation « ${formation} »` : "";
+  const cas = relance ? undefined : RAISONS.find(([si]) => lot.some((x) => si(x.d))), raison = cas?.[2](pour), signe = lot.some((x) => MODELES[x.d.modele!].signent?.includes(x.p.role as Role));
+  const demande = seul ? `${relance ? "Nous n'avons pas encore reçu votre réponse pour" : "Merci de remplir"} le document « ${m.nom} »${pour && !raison ? `,${pour}` : ""}.\n\nOuvrez ce lien personnel${m.minutes ? ` (environ ${m.minutes} minutes)` : ""} :\n${lienDocument(p.jeton)}`
+    : `${relance ? "Nous n'avons pas encore reçu vos réponses pour ces documents" : "Merci de remplir ces documents"}${raison ? "" : pour}. Chacun a son lien personnel :\n\n${lot.map((x) => `- ${x.d.titre}${MODELES[x.d.modele!].minutes ? ` (environ ${MODELES[x.d.modele!].minutes} minutes)` : ""}\n${lienDocument(x.p.jeton)}`).join("\n\n")}`;
+  const un = seul ? "Vous pouvez enregistrer et revenir plus tard avec le même lien." : "Vous pouvez enregistrer et revenir plus tard avec les mêmes liens.";
+  await envoyerEtTracer(admin, lot.map((x) => x.d.id), { nom: p.nom, email: p.email! }, {
+    sujet: cas ? `${cas[1]}${formation ? `, ${formation}` : ""}` : seul ? `${relance ? "Rappel : à" : "À"} remplir : ${d.titre}` : `${relance ? "Rappel : " : ""}${lot.length} documents à remplir${formation ? ` : ${formation}` : ""}`,
+    texte: `Bonjour ${p.nom ?? ""},\n\n${raison ? `${raison}\n\n` : ""}${demande}\n\n${un}${signe ? " Vous pourrez ensuite signer en ligne." : ""} ${seul ? "Ce lien vous est propre : ne le transférez pas." : "Ces liens vous sont propres : ne les transférez pas."}\n\nBien cordialement,\nL'équipe Proprev Formation`,
+    pieces: relance ? [] : [...(await Promise.all(lot.map((x) => programmeDe(admin, x.d)))).flat(), ...await lirePieces(admin, [...new Set(lot.flatMap((x) => x.d.joints))])],
   });
 }
+const parPersonne = (l: Envoi[]) => [...Map.groupBy(l, (x) => `${x.d.session_id}|${x.p.email!.toLowerCase()}`).values()];
 
 export type Suite = { etat: "envoye" | "a_traiter" | "en_signature" | "archive"; jeton?: string; echec?: string | null };
 /**
  * Fait avancer un document d'une étape : envoyer à remplir, puis faire signer, puis archiver.
  * `present` : la personne qui vient de répondre est devant son écran et peut signer tout de suite.
+ * `differer` : le mail est gardé pour partir avec les autres de la même personne.
  * `demande` : l'équipe a cliqué. Sinon, un document qui a une partie interne l'attend toujours.
  */
-export async function avancer(admin: SupabaseClient, id: string, o: { demande?: boolean; present?: Role } = {}): Promise<Suite> {
+export async function avancer(admin: SupabaseClient, id: string, o: { demande?: boolean; present?: Role; differer?: (x: Envoi) => void } = {}): Promise<Suite> {
   const d = await lireDocument(admin, id);
   if (!d) throw new Error("Document introuvable.");
   if (["archive", "annule", "en_signature"].includes(d.statut)) return { etat: d.statut === "en_signature" ? "en_signature" : "archive" };
@@ -144,6 +168,7 @@ export async function avancer(admin: SupabaseClient, id: string, o: { demande?: 
       // on réserve l'envoi : deux passages ne l'envoient pas deux fois
       const { data: pris } = await admin.from("participants_qualiopi").update({ envoye_le: maintenant.toISOString(), expire_le: new Date(maintenant.getTime() + 60 * 864e5).toISOString(), erreur: null }).eq("id", p.id).is("envoye_le", null).select("id");
       if (!pris?.length) continue;
+      if (o.differer) { o.differer({ d, p }); continue; }
       try { await mailRemplir(admin, d, p, false); } catch (e) {
         const erreur = (e as Error).message.slice(0, 300);
         await admin.from("participants_qualiopi").update({ erreur }).eq("id", p.id);
@@ -188,9 +213,10 @@ async function lireFichier(admin: SupabaseClient, chemin: string) {
 
 type Creneau = { date: string; debut: string; fin: string };
 /** Un avis de fin part quand la dernière demi-journée est finie, l'évaluation du formateur quand elle commence. Le reste part le matin. */
-export function cEstLHeure(modele: string | null, seances: Creneau[], { jour, minutes }: { jour: string; minutes: number }) {
+export function cEstLHeure(modele: string | null, seances: Creneau[], { jour, minutes }: { jour: string; minutes: number }, examen?: string) {
   const p = MODELES[modele ?? ""]?.parcours, derniere = [...seances].sort((a, b) => (a.date + a.debut).localeCompare(b.date + b.debut)).at(-1);
   if (p?.base !== "fin" || p.jours > 0 || !derniere) return true;
+  if (modele === "avis_fin" && examen && examen <= derniere.date) return true; // demandé avant l'examen, pas après
   const [h, m] = (modele === "acquis" ? derniere.debut : derniere.fin).split(":").map(Number);
   return jour > derniere.date || (jour === derniere.date && minutes >= h * 60 + m);
 }
@@ -201,16 +227,26 @@ export async function passageQualiopi(admin: SupabaseClient, maintenant = new Da
   const jour = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Paris", weekday: "short" }).format(maintenant);
   if (heure < 8 || heure >= 19) return { envoyes: 0, rappels: 0 };
   let envoyes = 0, rappels = 0;
-  const { data: prets, error } = await admin.from("documents_qualiopi").select("id, modele, sessions(seances(date, debut, fin))").eq("statut", "programme").lte("envoyer_le", aujourdhuiParis()).order("envoyer_le").limit(60);
+  const { data: prets, error } = await admin.from("documents_qualiopi").select("id, modele, apprenant_id, sessions(mails, seances(date, debut, fin))").eq("statut", "programme").lte("envoyer_le", aujourdhuiParis()).order("envoyer_le").order("apprenant_id").limit(60);
   if (error) throw new Error(error.message);
   const present = maintenantParis(maintenant);
-  for (const { id } of (prets ?? []).filter((d) => cEstLHeure(d.modele, (d.sessions as unknown as { seances: Creneau[] } | null)?.seances ?? [], present)).slice(0, 15)) {
+  const mursTous = (prets ?? []).filter((d) => { const s = d.sessions as unknown as { mails: ReglagesMails; seances: Creneau[] } | null; return cEstLHeure(d.modele, s?.seances ?? [], present, s?.mails.examen_date); });
+  // quinze par passage, sans couper en deux les documents d'une même personne
+  const murs = mursTous.filter((d, i) => i < 15 || (d.apprenant_id && mursTous.slice(0, 15).some((x) => x.apprenant_id === d.apprenant_id))), lots: Envoi[] = [];
+  for (const { id } of murs) {
     try {
-      const r = await avancer(admin, id, { demande: true });
+      const r = await avancer(admin, id, { demande: true, differer: (x) => lots.push(x) });
       if (r.echec) await admin.from("documents_qualiopi").update({ erreur: r.echec.slice(0, 500) }).eq("id", id);
       envoyes++;
     } catch (e) { // sort de la file pour ne pas bloquer les suivants ; l'écran montre pourquoi
       await admin.from("documents_qualiopi").update({ statut: "a_traiter", erreur: (e as Error).message.slice(0, 500) }).eq("id", id).eq("statut", "programme");
+    }
+  }
+  for (const lot of parPersonne(lots)) {
+    try { await mailGroupe(admin, lot, false); } catch (e) {
+      const erreur = (e as Error).message.slice(0, 300);
+      await admin.from("participants_qualiopi").update({ erreur }).in("id", lot.map((x) => x.p.id));
+      await admin.from("documents_qualiopi").update({ erreur: `${lot[0].p.nom ?? lot[0].p.email} : mail non parti (${erreur})` }).in("id", lot.map((x) => x.d.id));
     }
   }
   const { data: circuits } = await admin.from("documents_qualiopi").select("id, groupe").eq("statut", "en_signature").not("groupe", "is", null).limit(300);
@@ -228,18 +264,22 @@ export async function passageQualiopi(admin: SupabaseClient, maintenant = new Da
   const seuil = new Date(maintenant.getTime() - 72 * 36e5).toISOString(), libre = `derniere_relance.is.null,derniere_relance.lt.${seuil}`;
   const { data: p } = await admin.from("participants_qualiopi").select("id, document_id, relances, documents_qualiopi!inner(statut, modele, sessions(date_debut))").eq("documents_qualiopi.statut", "envoye")
     .is("recu_le", null).lt("envoye_le", seuil).lt("relances", 4).gt("expire_le", maintenant.toISOString()).or(libre).order("envoye_le", { ascending: false }).limit(200);
-  // un positionnement ne sert qu'avant la formation : plus de rappel une fois qu'elle a commencé
+  // candidature et positionnement ne servent qu'avant la formation : plus de rappel une fois qu'elle a commencé
   const utiles = (p ?? []).filter((x) => {
     const { modele, sessions } = x.documents_qualiopi as unknown as { modele: string | null; sessions: { date_debut: string | null } | null };
-    return !(modele?.startsWith("positionnement") && sessions?.date_debut && sessions.date_debut <= present.jour);
+    return !((modele?.startsWith("positionnement") || modele === "candidature" || modele === "prerequis_fpa") && sessions?.date_debut && sessions.date_debut <= present.jour);
   }).slice(0, 15);
+  const rappelsLots: Envoi[] = [];
   for (const x of utiles) {
     const { data: pris } = await admin.from("participants_qualiopi").update({ relances: x.relances + 1, derniere_relance: maintenant.toISOString() }).eq("id", x.id).eq("relances", x.relances).is("recu_le", null).select("id");
     const d = pris?.length ? await lireDocument(admin, x.document_id) : null, qui = d && attendus(d).find((y) => y.id === x.id);
     if (!d || !qui) continue;
+    if (emailValide(qui.email)) rappelsLots.push({ d, p: qui });
+  }
+  for (const lot of parPersonne(rappelsLots)) {
     let erreur: string | null = null;
-    try { await mailRemplir(admin, d, qui, true); rappels++; } catch (e) { erreur = (e as Error).message.slice(0, 300); }
-    await admin.from("participants_qualiopi").update({ erreur }).eq("id", x.id);
+    try { await mailGroupe(admin, lot, true); rappels++; } catch (e) { erreur = (e as Error).message.slice(0, 300); }
+    await admin.from("participants_qualiopi").update({ erreur }).in("id", lot.map((x) => x.p.id));
   }
   if (circuits?.length) rappels += await rappelerSignatures(admin, circuits.map((c) => c.groupe), maintenant);
   return { envoyes, rappels };
