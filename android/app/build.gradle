@@ -5,7 +5,7 @@ android {
     compileSdk 36
     defaultConfig {
         applicationId "fr.proprevformation.cockpit" // définitif : le Play Store ne permet pas de le changer
-        minSdk 23
+        minSdk 24
         targetSdk 36
         versionCode 1 // à augmenter à chaque envoi sur le Play Store
         versionName "1.0"
