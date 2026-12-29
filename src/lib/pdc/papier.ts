@@ -12,7 +12,7 @@ const NOIR = rgb(0, 0, 0), GRIS = rgb(0.4, 0.4, 0.4), TRAIT = rgb(0.45, 0.6, 0.5
 
 /** Un morceau de texte ; entre crochets, il est en gras : ["Durée"]. */
 export type Morceau = string | [string];
-export type Cellule = { t?: string; gras?: boolean; images?: PDFImage[] };
+export type Cellule = { t?: string; gras?: boolean; images?: PDFImage[]; /** Petite mention en bas de la case, sous la signature. */ note?: string };
 type Style = { taille?: number; x?: number; largeur?: number; apres?: number; centre?: boolean; droite?: boolean; italique?: boolean; couleur?: ReturnType<typeof rgb> };
 
 /** Largeur telle qu'elle sera dessinée : pdf-lib mesure avec le crénage des lettres, mais écrit sans. */
@@ -92,8 +92,10 @@ export async function nouveauPapier(titre: string, o: Donnees) {
           let cx = x + (ls[k] - longueur(l, n, taille)) / 2;
           for (const m of l) { if (!m.colle) cx += mesure(n, " ", taille); page.drawText(m.t, { x: cx, y: haut - 9 - j * 12, size: taille, font: m.f, color: tete ? BLANC : NOIR }); cx += mesure(m.f, m.t, taille); }
         });
+        const notes = (c.note ?? "").split("\n").filter(Boolean).map(latin), bas = notes.length * 7;
+        notes.forEach((t, j) => page.drawText(t, { x: x + (ls[k] - mesure(n, t, 6)) / 2, y: y - h + 3.5 + (notes.length - 1 - j) * 7, size: 6, font: n, color: GRIS }));
         const nb = c.images?.length ?? 0;
-        c.images?.forEach((im, j) => { const l = (ls[k] - 8) / nb, t = im.scaleToFit(l - 4, h - 8); page.drawImage(im, { x: x + 4 + j * l + (l - t.width) / 2, y: y - h + (h - t.height) / 2, ...t }); });
+        c.images?.forEach((im, j) => { const l = (ls[k] - 8) / nb, t = im.scaleToFit(l - 4, h - 8 - bas); page.drawImage(im, { x: x + 4 + j * l + (l - t.width) / 2, y: y - h + bas + (h - bas - t.height) / 2, ...t }); });
         x += ls[k];
       });
       y -= h;
