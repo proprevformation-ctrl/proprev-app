@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { Preparation } from "@/components/Installation";
 import Nav from "@/components/Nav";
 import { moi, peutEcrire } from "@/lib/auth";
 import { ROLES } from "@/lib/format";
@@ -31,16 +33,25 @@ export default async function CockpitLayout({ children }: LayoutProps<"/">) {
     { href: "/signatures", label: "Signatures" },
     ...(peutEcrire(m.role, "tout") ? [{ href: "/import", label: "Importer des données" }] : []),
     ...(m.role === "direction" ? [{ href: "/equipe", label: "Équipe et accès" }] : []),
+    { href: "/application", label: "Application téléphone" },
+  ];
+  const barre = [
+    { href: "/", label: "Accueil", icone: "accueil" as const },
+    { href: "/dossiers", label: "Dossiers", icone: "dossiers" as const },
+    { href: "/sessions", label: "Sessions", icone: "sessions" as const },
+    { href: "/taches", label: "Tâches", icone: "taches" as const },
   ];
   return (
     <div className="app">
+      <Preparation />
       <aside className="rail">
-        <div className="marque">COCKPIT PROPREV<small>Proprev Formation · OAS</small></div>
-        <Nav liens={liens} />
-        <div className="pied">
-          <span><b>{m.nom}</b><br />{ROLES[m.role]}</span>
-          <form action={deconnexion}><button className="bouton petit">Se déconnecter</button></form>
-        </div>
+        <div className="marque"><Image unoptimized src="/icones/embleme.svg" alt="" width={26} height={31} /><span>COCKPIT PROPREV<small>Proprev Formation · OAS</small></span></div>
+        <Nav liens={liens} barre={barre}>
+          <div className="pied">
+            <span><b>{m.nom}</b><br />{ROLES[m.role]}</span>
+            <form action={deconnexion}><button className="bouton petit">Se déconnecter</button></form>
+          </div>
+        </Nav>
       </aside>
       <main><div className="page">{children}</div></main>
     </div>

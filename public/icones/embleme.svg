@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 870 1050">
+  <defs>
+    <linearGradient id="toit" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#7fe0f2"/><stop offset="1" stop-color="#4fb4d6"/></linearGradient>
+    <linearGradient id="bleu" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#63c3e6"/><stop offset="1" stop-color="#2377b8"/></linearGradient>
+    <linearGradient id="feuilleB" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#5cc3e4"/><stop offset="1" stop-color="#3a9fd2"/></linearGradient>
+    <linearGradient id="vert" x1="0.6" y1="0" x2="0.2" y2="1"><stop offset="0" stop-color="#a5d06a"/><stop offset="1" stop-color="#4c8526"/></linearGradient>
+    <linearGradient id="feuilleV" x1="0.6" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#abd26c"/><stop offset="1" stop-color="#6ca736"/></linearGradient>
+  </defs>
+  <path fill="#0d1f2b" d="M432 150 L832 350 V358 Q822 382 796 382 L750 382 L750 800 L460 966 Q432 980 404 966 L112 800 L112 382 L68 382 Q42 382 32 358 V350 Z"/>
+  <path fill="url(#toit)" d="M432 62 L832 262 V358 L432 158 L32 358 V262 Z"/>
+  <path fill="url(#bleu)" d="M112 382 H68 Q42 384 32 414 V712 Q34 788 120 832 L414 972 V880 L152 764 Q114 742 112 700 Z"/>
+  <path fill="url(#vert)" d="M750 382 H796 Q820 384 832 414 V712 Q830 788 744 832 L452 972 V880 L712 764 Q748 742 750 700 Z"/>
+  <path fill="url(#feuilleV)" d="M432 222 Q512 300 512 374 Q508 440 432 510 Q356 440 352 374 Q352 300 432 222 Z"/>
+  <path fill="url(#feuilleB)" d="M158 354 L302 290 V420 Q306 462 346 498 Q408 556 416 634 Q384 594 318 570 L236 538 Q160 506 158 430 Z"/>
+  <path fill="url(#feuilleV)" d="M706 354 L564 290 V420 Q560 462 520 498 Q456 556 448 640 Q482 594 548 570 L630 538 Q704 506 706 430 Z"/>
+  <path fill="url(#feuilleB)" d="M158 564 L290 616 Q412 670 414 818 L214 738 Q160 706 158 636 Z"/>
+  <path fill="url(#feuilleV)" d="M706 564 L576 616 Q454 670 452 818 L652 738 Q704 706 706 636 Z"/>
+</svg>

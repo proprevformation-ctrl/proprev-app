@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "fr.proprevformation.cockpit",
+      "sha256_cert_fingerprints": [
+        "F9:2A:DE:67:67:7A:52:BD:51:F7:7F:43:6C:3C:4E:CC:9A:FF:3F:35:06:21:BB:8F:6A:AF:D6:39:FC:D3:C9:7F"
+      ]
+    }
+  }
+]
