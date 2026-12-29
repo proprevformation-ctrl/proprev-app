@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nom">Cockpit Proprev</string>
+    <string name="liaison" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://proprev-app.vercel.app\"}}]</string>
+    <color name="barre">#FFFFFF</color>
+</resources>

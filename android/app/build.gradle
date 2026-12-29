@@ -1,0 +1,25 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "fr.proprevformation.cockpit"
+    compileSdk 36
+    defaultConfig {
+        applicationId "fr.proprevformation.cockpit" // définitif : le Play Store ne permet pas de le changer
+        minSdk 23
+        targetSdk 36
+        versionCode 1 // à augmenter à chaque envoi sur le Play Store
+        versionName "1.0"
+    }
+    signingConfigs {
+        envoi {
+            // clé gardée hors du dépôt, donnée au moment de fabriquer (voir README)
+            storeFile System.getenv("CLE_ENVOI") ? file(System.getenv("CLE_ENVOI")) : null
+            storePassword System.getenv("CLE_ENVOI_MDP")
+            keyAlias "cockpit"
+            keyPassword System.getenv("CLE_ENVOI_MDP")
+        }
+    }
+    buildTypes { release { minifyEnabled true; shrinkResources true; signingConfig signingConfigs.envoi } }
+}
+
+dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0" }

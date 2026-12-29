@@ -94,3 +94,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Un mail ne modifie jamais un dossier ni une facture : une personne clique. Un accord déclenche les convocations, un faux mail aussi.
 - N'ajouter un format reconnu qu'à partir d'un vrai mail reçu ; sinon le message reste « À lire ». Ne jamais ouvrir ni garder un code de connexion.
 - Seul un court extrait est gardé, jamais le mail entier. Aucun vrai mail ni nom dans le dépôt.
+
+## Application téléphone
+
+- Même site, installable depuis le navigateur (`src/app/manifest.ts`, `src/components/Installation.tsx`) et par le Play Store (`android/`, voir son README). Icônes tirées de `public/icones/embleme.svg`, redessiné d'après le logo PROPREV.
+- `public/sw.js` ne garde que la page « pas d'Internet ». Ne jamais y mettre en cache une page ou une donnée du Cockpit.
+- Tout nouvel écran se vérifie aussi à 390 px de large : la page ne doit pas déborder, seuls les tableaux défilent de côté.
