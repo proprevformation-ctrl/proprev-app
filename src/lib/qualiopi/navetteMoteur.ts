@@ -1,0 +1,66 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Donnees } from "@/data/alternance";
+import { aujourdhuiParis } from "../dates";
+import { lireCandidats, seul, type FaitsCandidat } from "./candidats";
+import { emailValide, lireBlocs } from "./contenu";
+import { aEnvoyer, echeances, type Echeance } from "./navette";
+import { creerUn, signataireDe, type Personne } from "./parcours";
+import { infosSession, nomApprenant, tacheUnique, type SessionQ } from "./suivi";
+
+/** Sans réponse après les quatre rappels : on demande un appel, une seule fois. */
+const SILENCE = [16, 23];
+
+/** Règle de la direction (31/12/2026) : la fiche navette ne concerne que les personnes rattachées à une société. */
+export const concerne = (f: FaitsCandidat) => f.type !== "autre" && !f.rompu && !!f.a.entreprise_id;
+/** Alternants en société d'une session, avec leur maître d'apprentissage ou tuteur : saisi sur l'écran, sinon celui du contrat. */
+export async function lireAlternants(sb: SupabaseClient, s: SessionQ): Promise<(FaitsCandidat & { tuteur: Personne })[]> {
+  const l = (await lireCandidats(sb, s)).filter(concerne);
+  if (!l.length) return [];
+  const { data, error } = await sb.from("contrats_alternance").select("apprenant_id, employeur").in("apprenant_id", l.map((f) => f.a.id)).order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return l.map((f) => {
+    const t = s.mails.navette?.tuteurs[f.a.id], e = data.find((c) => c.apprenant_id === f.a.id)?.employeur as Donnees | undefined;
+    return { ...f, tuteur: t ?? { nom: [e?.ma1_prenom, e?.ma1_nom].filter(Boolean).join(" ") || null, email: e?.ma1_courriel || null } };
+  });
+}
+export const complet = (f: { a: { email: string | null }; tuteur: Personne }) => emailValide(f.a.email) && emailValide(f.tuteur.email) && !!f.tuteur.nom;
+/** Fiches prévues pour une session. Un bloc sans compétences connues n'a pas de fiche de liaison. */
+export function prevues(s: SessionQ): Echeance[] {
+  const i = infosSession(s), blocs = lireBlocs(i.blocs, i.rncp);
+  return s.date_debut ? echeances(s.date_debut, s.date_fin, s.mails.navette?.rythme ?? "mois", (s.mails.fins ?? []).slice(0, blocs.length)) : [];
+}
+export const fiche = (f: FaitsCandidat, e: Echeance) => f.docs.find((d) => (e.bloc ? d.modele === "bilan_bloc" && d.bloc === e.bloc : d.modele === "navette" && d.donnees.navette === e.cle));
+
+async function passer(admin: SupabaseClient, s: SessionQ) {
+  const n = s.mails.navette, jour = aujourdhuiParis();
+  if (!n?.actif) return 0;
+  const alternants = (await lireAlternants(admin, s)).filter((f) => f.inscrit), dues = aEnvoyer(prevues(s), n.depuis ?? jour, jour);
+  let faits = 0;
+  if (dues.length) {
+    const signataire = await signataireDe(admin, s);
+    for (const e of dues) {
+      const reste = alternants.filter((f) => !fiche(f, e));
+      for (const f of reste.filter(complet)) {
+        await creerUn(admin, null, e.bloc ? "bilan_bloc" : "navette", { session: s, cible: { apprenant: f.a }, bloc: e.bloc, envoyerLe: jour, signataire, navette: e });
+        faits++;
+      }
+      if (reste.some((f) => !complet(f))) await tacheUnique(admin, `Fiche navette, ${e.periode} : compléter les e-mails qui manquent (${s.intitule})`, 3);
+    }
+  }
+  for (const f of alternants) for (const d of f.docs) if (d.modele === "navette" && d.statut === "envoye") for (const p of d.participants_qualiopi) {
+    const age = p.envoye_le && !p.recu_le ? (Date.now() - new Date(p.envoye_le).getTime()) / 864e5 : 0;
+    if (age >= SILENCE[0] && age < SILENCE[1]) await tacheUnique(admin, `Fiche navette, ${d.donnees.periode} : appeler ${p.role === "entreprise" ? `${f.tuteur.nom ?? "le maître d'apprentissage"} (alternance de ${nomApprenant(f.a)})` : nomApprenant(f.a)}, pas de réponse`, 3);
+  }
+  return faits;
+}
+
+/** Toutes les sessions dont la fiche navette est lancée. Appelé avant l'envoi des documents Qualiopi. */
+export async function passageNavettes(admin: SupabaseClient, maintenant = new Date()) {
+  const { data, error } = await admin.from("sessions").select("id").eq("mails->navette->>actif", "true");
+  if (error) throw new Error(error.message);
+  let prepares = 0;
+  const erreurs: string[] = [];
+  for (const { id } of data) try { prepares += await seul(admin, id, maintenant, (s) => passer(admin, s)); } catch (e) { console.error("Fiche navette :", e); erreurs.push(`${id} : ${(e as Error).message}`); }
+  return { sessions: data.length, prepares, ...(erreurs.length ? { erreurs } : {}) };
+}

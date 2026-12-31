@@ -10,8 +10,10 @@ import { infosSession, nomApprenant, organismeDe, reglages, type SessionQ } from
 
 export type Personne = { nom: string | null; email: string | null };
 
-/** Interlocuteur connu de l'entreprise : maître d'apprentissage du contrat, sinon un contact de la fiche. */
-async function contactEntreprise(sb: SupabaseClient, apprenantId: string | null, entrepriseId: string | null): Promise<Personne> {
+/** Interlocuteur connu de l'entreprise : maître d'apprentissage saisi pour la fiche navette, sinon maître d'apprentissage du contrat, sinon un contact de la fiche. */
+async function contactEntreprise(sb: SupabaseClient, apprenantId: string | null, entrepriseId: string | null, session: SessionQ | null): Promise<Personne> {
+  const choisi = apprenantId ? session?.mails.navette?.tuteurs[apprenantId] : undefined;
+  if (choisi?.email) return choisi;
   if (apprenantId) {
     const { data } = await sb.from("contrats_alternance").select("employeur").eq("apprenant_id", apprenantId).order("created_at", { ascending: false }).limit(1).maybeSingle();
     const e = data?.employeur as Donnees | undefined;
@@ -40,16 +42,16 @@ export async function inscrits(sb: SupabaseClient, sessionId: string) {
 }
 
 /** Crée un document et ses participants. Les adresses inconnues restent vides : l'écran du document les demande. */
-export async function creerUn(sb: SupabaseClient, par: string | null, cle: string, o: { session: SessionQ | null; cible: Cible; bloc?: number | null; envoyerLe?: string | null; joints?: string[]; membres?: Personne[]; signataire: Personne; suite?: string; inscription?: boolean; /** reçu autrement : gardé sans être envoyé */ recu?: boolean }) {
+export async function creerUn(sb: SupabaseClient, par: string | null, cle: string, o: { session: SessionQ | null; cible: Cible; bloc?: number | null; envoyerLe?: string | null; joints?: string[]; membres?: Personne[]; signataire: Personne; suite?: string; inscription?: boolean; /** fiche navette : son échéance et le mois en clair */ navette?: { cle: string; periode: string }; /** reçu autrement : gardé sans être envoyé */ recu?: boolean }) {
   const m = MODELES[cle], { apprenant: a, formateur: f, entreprise: e } = o.cible, qui = a ? nomApprenant(a) : f?.nom ?? e?.nom;
   const formateur = f ?? o.session?.formateurs ?? null;
   const personnes: Record<Role, () => Promise<Personne> | Personne> = {
-    apprenant: () => ({ nom: a ? nomApprenant(a) : null, email: a?.email ?? null }), representant: () => ({ nom: null, email: null }), entreprise: () => contactEntreprise(sb, a?.id ?? null, a?.entreprise_id ?? e?.id ?? null),
+    apprenant: () => ({ nom: a ? nomApprenant(a) : null, email: a?.email ?? null }), representant: () => ({ nom: null, email: null }), entreprise: () => contactEntreprise(sb, a?.id ?? null, a?.entreprise_id ?? e?.id ?? null, o.session),
     formateur: () => ({ nom: formateur?.nom ?? null, email: formateur?.email ?? null }), financeur: () => o.cible.saisi ?? { nom: null, email: null }, proprev: () => o.signataire,
   };
   const { data: d, error } = await sb.from("documents_qualiopi").insert({
-    modele: cle, titre: [m.nom + (o.bloc ? `, bloc ${o.bloc}` : ""), qui].filter(Boolean).join(" · "), indicateurs: m.indicateurs, session_id: o.session?.id ?? null, apprenant_id: a?.id ?? null, formateur_id: f?.id ?? null, entreprise_id: e?.id ?? null,
-    donnees: { ...(o.suite ? { suite: o.suite } : {}), ...(o.inscription ? { inscription: true } : {}), ...(o.session && parGroupe(cle) ? { stagiaires: await groupe(sb, o.session.id) } : {}) }, bloc: o.bloc ?? null, joints: o.joints ?? [], ...(o.recu ? { statut: "annule", motif: DEJA_RECU } : { statut: o.envoyerLe ? "programme" : "brouillon" }), envoyer_le: o.envoyerLe ?? null, created_by: par,
+    modele: cle, titre: [m.nom + (o.bloc ? `, bloc ${o.bloc}` : "") + (o.navette && !o.bloc ? `, ${o.navette.periode}` : ""), qui].filter(Boolean).join(" · "), indicateurs: m.indicateurs, session_id: o.session?.id ?? null, apprenant_id: a?.id ?? null, formateur_id: f?.id ?? null, entreprise_id: e?.id ?? null,
+    donnees: { ...(o.suite ? { suite: o.suite } : {}), ...(o.inscription ? { inscription: true } : {}), ...(o.navette ? { navette: o.navette.cle, periode: o.navette.periode } : {}), ...(o.session && parGroupe(cle) ? { stagiaires: await groupe(sb, o.session.id) } : {}) }, bloc: o.bloc ?? null, joints: o.joints ?? [], ...(o.recu ? { statut: "annule", motif: DEJA_RECU } : { statut: o.envoyerLe ? "programme" : "brouillon" }), envoyer_le: o.envoyerLe ?? null, created_by: par,
   }).select("id").single();
   if (error) throw new Error(error.message);
   const roles = remplissentOuRecoivent(m), lignes = [];

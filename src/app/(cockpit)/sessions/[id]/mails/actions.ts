@@ -32,7 +32,7 @@ export async function reglerMails(id: string, _: Etat, f: FormData): Promise<Eta
     const i = infosSession(s), date = (k: string) => { const v = champ(f, k); return v && DATE.test(v) ? v : undefined; };
     const joints = Object.fromEntries(Object.keys(SORTES).flatMap((k) => { const v = champ(f, `joint_${k}`); return v && UUID.test(v) ? [[k, v]] : []; })) as Partial<Record<SorteJoint, string>>;
     const fins = lireBlocs(i.blocs, i.rncp).map((_, n) => date(`fin_${n}`) ?? "");
-    const mails: ReglagesMails = { actif: s.mails.actif || f.get("intention") !== "brouillon", candidature: f.get("candidature") === "on", pieces: f.get("pieces") === "on", joints, fins, examen_date: date("examen_date"), examen_heure: champ(f, "examen_heure") ?? undefined, examen_lieu: champ(f, "examen_lieu") ?? undefined };
+    const mails: ReglagesMails = { ...(s.mails.navette ? { navette: s.mails.navette } : {}), actif: s.mails.actif || f.get("intention") !== "brouillon", candidature: f.get("candidature") === "on", pieces: f.get("pieces") === "on", joints, fins, examen_date: date("examen_date"), examen_heure: champ(f, "examen_heure") ?? undefined, examen_lieu: champ(f, "examen_lieu") ?? undefined };
     if (mails.examen_date && mails.examen_date <= s.date_debut) return { erreur: "L'examen doit être après le début de la formation." };
     const horsSession = fins.find((d) => d && (d < s.date_debut! || d > s.date_fin!));
     if (horsSession) return { erreur: `La fin d'un bloc (${dateFr(horsSession)}) est en dehors des dates de la session.` };

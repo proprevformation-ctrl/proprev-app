@@ -32,6 +32,8 @@ export type Modele = {
   alternance?: boolean;
   /** questionnaire de satisfaction repris dans la synthèse */
   satisfaction?: boolean;
+  /** la partie interne n'est à remplir que si une réponse demande une suite (src/lib/qualiopi/navette.ts) ; sinon le document s'archive seul */
+  siSignal?: boolean;
   minutes?: number;
 };
 
@@ -220,6 +222,26 @@ export const MODELES: Record<string, Modele> = {
       { titre: "Partie de l'apprenti", role: "apprenant", blocs: [ouvert("appris", "Ce que j'ai appris au centre et appliqué en entreprise", true), ouvert("difficultes", "Mes difficultés"), ouvert("projet", "Mon projet professionnel : où j'en suis")] },
       { titre: "Partie du maître d'apprentissage", role: "entreprise", blocs: [{ grille: "appreciation", l: "Appréciation en entreprise", options: ACQUIS, lignes: "bloc" }, ouvert("missions", "Missions réalisées", true), ouvert("avis", "Votre avis sur la progression et l'assiduité", true)] },
       { titre: "Partie du référent", role: "proprev", blocs: [{ k: "date", l: "Date du bilan", type: "date", requis: true }, choix("ecf", "Évaluation de fin de bloc", ["Réussie", "À reprendre"]), ouvert("ajustements", "Ajustements pour la suite : missions, rythme, remédiation", true)] },
+    ],
+  },
+  navette: {
+    nom: "Fiche navette centre et entreprise", indicateurs: [12, 13], famille: "Pendant la formation", quand: "À chaque fin de mois en alternance, envoyée seule depuis la session", pour: "apprenant", siSignal: true, minutes: 3,
+    sections: [
+      entete({ info: [["Période", "{periode}"], ["Alternant(e)", "{apprenant}"], ["Entreprise", "{entreprise}"], ["Maître d'apprentissage ou tuteur", "{tuteur}"], ["Formation", "{formation}"]] }),
+      { titre: "Partie de l'alternant(e)", role: "apprenant", blocs: [
+        { p: "Vos réponses sont lues par le centre. Elles ne sont pas envoyées à votre entreprise." },
+        ouvert("missions", "Ce que j'ai fait en entreprise", true), ouvert("lien", "Ce que j'ai appris au centre et utilisé en entreprise", true),
+        { grille: "mois", l: "Comment ça se passe", options: ["Oui", "En partie", "Non"], lignes: ["Mes missions ont un lien avec ma formation", "Mon maître d'apprentissage ou tuteur prend du temps avec moi", "Mes horaires respectent mon contrat et mes jours au centre", "Je me sens bien dans l'entreprise"] },
+        ouvert("difficultes", "Une difficulté ? (travail, cours, transport, logement…) Laissez vide s'il n'y en a pas"), choix("rappel", "Voulez-vous que le centre vous appelle ?", ["Non", "Oui"]),
+        { p: "Danger, violence ou harcèlement : n'attendez pas, prévenez {ref_peda}." },
+      ] },
+      { titre: "Partie du maître d'apprentissage ou du tuteur", role: "entreprise", blocs: [
+        ouvert("missions", "Missions confiées", true), choix("progression", "Progression", ["Progresse bien", "Progresse lentement", "Ne progresse pas"]),
+        { grille: "comportement", l: "Au travail", options: ["Insuffisant", "À améliorer", "Bien", "Très bien"], lignes: ["Autonomie", "Sens des responsabilités", "Motivation et implication", "Rigueur et qualité du travail", "Intégration à l'équipe", "Prise en compte des conseils", "Contact avec les clients et présentation", "Ponctualité"] },
+        choix("absences", "Absences en entreprise", ["Aucune", "Oui, justifiées", "Oui, non justifiées"]), ouvert("suite", "Missions prévues ensuite, ou un point à revoir au centre"),
+        ouvert("difficultes", "Une difficulté ? Laissez vide s'il n'y en a pas"), choix("rappel", "Voulez-vous que le centre vous appelle ?", ["Non", "Oui"]),
+      ] },
+      { titre: "Suite donnée par le centre", role: "proprev", blocs: [{ k: "lu_par", l: "Lu par (prénom et nom)", requis: true }, { k: "lu_le", l: "Lu le", type: "date", requis: true }, ouvert("action", "Ce qui a été fait : appel, entretien, ajustement des missions ou des cours", true)] },
     ],
   },
   evaluation: {
