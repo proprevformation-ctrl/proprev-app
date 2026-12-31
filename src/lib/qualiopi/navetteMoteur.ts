@@ -14,15 +14,24 @@ const SILENCE: Record<string, [number, number]> = { navette: [16, 23], bilan_blo
 
 /** Règle de la direction (31/12/2026) : la fiche navette ne concerne que les personnes rattachées à une société. */
 export const concerne = (f: FaitsCandidat) => f.type !== "autre" && !f.rompu && !!f.a.entreprise_id;
-/** Alternants en société d'une session, avec leur maître d'apprentissage ou tuteur : saisi sur l'écran, sinon celui du contrat. */
-export async function lireAlternants(sb: SupabaseClient, s: SessionQ): Promise<(FaitsCandidat & { tuteur: Personne })[]> {
+/**
+ * Alternants en société d'une session, avec leur maître d'apprentissage ou tuteur : saisi sur l'écran, sinon celui du contrat.
+ * Règle de la direction (31/12/2026) : le mail du maître d'apprentissage est celui de la société. Sans adresse à lui, on prend donc
+ * celle de la société : le contrat, sinon le premier contact de la fiche qui en a une. `societe` dit que c'est ce cas.
+ */
+export async function lireAlternants(sb: SupabaseClient, s: SessionQ): Promise<(FaitsCandidat & { tuteur: Personne; societe: boolean })[]> {
   const l = (await lireCandidats(sb, s)).filter(concerne);
   if (!l.length) return [];
-  const { data, error } = await sb.from("contrats_alternance").select("apprenant_id, employeur").in("apprenant_id", l.map((f) => f.a.id)).order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
+  const [c, k] = await Promise.all([
+    sb.from("contrats_alternance").select("apprenant_id, employeur").in("apprenant_id", l.map((f) => f.a.id)).order("created_at", { ascending: false }),
+    sb.from("contacts").select("entreprise_id, nom, email").in("entreprise_id", [...new Set(l.map((f) => f.a.entreprise_id!))]).order("created_at"),
+  ]);
+  for (const r of [c, k]) if (r.error) throw new Error(r.error.message);
   return l.map((f) => {
-    const t = s.mails.navette?.tuteurs[f.a.id], e = data.find((c) => c.apprenant_id === f.a.id)?.employeur as Donnees | undefined;
-    return { ...f, tuteur: t ?? { nom: [e?.ma1_prenom, e?.ma1_nom].filter(Boolean).join(" ") || null, email: e?.ma1_courriel || null } };
+    const t = s.mails.navette?.tuteurs[f.a.id], e = c.data!.find((x) => x.apprenant_id === f.a.id)?.employeur as Donnees | undefined;
+    const contact = k.data!.find((x) => x.entreprise_id === f.a.entreprise_id && emailValide(x.email));
+    const nom = t?.nom || [e?.ma1_prenom, e?.ma1_nom].filter(Boolean).join(" "), email = t?.email || e?.ma1_courriel, repli = [e?.courriel, contact?.email].find((x) => emailValide(x) && x!.toLowerCase() !== f.a.email?.toLowerCase()) ?? null;
+    return { ...f, tuteur: { nom: nom || contact?.nom || null, email: email || repli }, societe: !email && !!repli };
   });
 }
 export const complet = (f: { a: { email: string | null }; tuteur: Personne }) => emailValide(f.a.email) && emailValide(f.tuteur.email) && !!f.tuteur.nom;
@@ -44,7 +53,7 @@ async function passer(admin: SupabaseClient, s: SessionQ) {
       const reste = alternants.filter((f) => !fiche(f, e));
       if (e.bloc && reste.some(complet)) await tacheUnique(admin, `Bilans à trois du bloc ${e.bloc}, au plus tard le ${dateFr(ajouterJours(e.le, DELAI_BILAN))} (${s.intitule})`, DELAI_BILAN - 3);
       for (const f of reste.filter(complet)) {
-        await creerUn(admin, null, e.bloc ? "bilan_bloc" : "navette", { session: s, cible: { apprenant: f.a }, bloc: e.bloc, envoyerLe: jour, signataire, navette: e });
+        await creerUn(admin, null, e.bloc ? "bilan_bloc" : "navette", { session: s, cible: { apprenant: f.a }, bloc: e.bloc, envoyerLe: jour, signataire, navette: e, entreprise: f.tuteur });
         faits++;
       }
       if (reste.some((f) => !complet(f))) await tacheUnique(admin, `Fiche navette, ${e.periode} : compléter les e-mails qui manquent (${s.intitule})`, 3);

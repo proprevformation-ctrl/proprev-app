@@ -42,11 +42,11 @@ export async function inscrits(sb: SupabaseClient, sessionId: string) {
 }
 
 /** Crée un document et ses participants. Les adresses inconnues restent vides : l'écran du document les demande. */
-export async function creerUn(sb: SupabaseClient, par: string | null, cle: string, o: { session: SessionQ | null; cible: Cible; bloc?: number | null; envoyerLe?: string | null; joints?: string[]; membres?: Personne[]; signataire: Personne; suite?: string; inscription?: boolean; /** fiche navette : son échéance et le mois en clair */ navette?: { cle: string; periode: string }; /** reçu autrement : gardé sans être envoyé */ recu?: boolean }) {
+export async function creerUn(sb: SupabaseClient, par: string | null, cle: string, o: { session: SessionQ | null; cible: Cible; bloc?: number | null; envoyerLe?: string | null; joints?: string[]; membres?: Personne[]; signataire: Personne; suite?: string; inscription?: boolean; /** fiche navette : son échéance et le mois en clair */ navette?: { cle: string; periode: string }; /** interlocuteur de la société déjà choisi */ entreprise?: Personne; /** reçu autrement : gardé sans être envoyé */ recu?: boolean }) {
   const m = MODELES[cle], { apprenant: a, formateur: f, entreprise: e } = o.cible, qui = a ? nomApprenant(a) : f?.nom ?? e?.nom;
   const formateur = f ?? o.session?.formateurs ?? null;
   const personnes: Record<Role, () => Promise<Personne> | Personne> = {
-    apprenant: () => ({ nom: a ? nomApprenant(a) : null, email: a?.email ?? null }), representant: () => ({ nom: null, email: null }), entreprise: () => contactEntreprise(sb, a?.id ?? null, a?.entreprise_id ?? e?.id ?? null, o.session),
+    apprenant: () => ({ nom: a ? nomApprenant(a) : null, email: a?.email ?? null }), representant: () => ({ nom: null, email: null }), entreprise: () => o.entreprise ?? contactEntreprise(sb, a?.id ?? null, a?.entreprise_id ?? e?.id ?? null, o.session),
     formateur: () => ({ nom: formateur?.nom ?? null, email: formateur?.email ?? null }), financeur: () => o.cible.saisi ?? { nom: null, email: null }, proprev: () => o.signataire,
   };
   const { data: d, error } = await sb.from("documents_qualiopi").insert({

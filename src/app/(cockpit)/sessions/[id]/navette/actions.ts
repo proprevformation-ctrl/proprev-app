@@ -29,10 +29,11 @@ export async function reglerNavette(id: string, _: Etat, f: FormData): Promise<E
     if (!s) return { erreur: "Session introuvable." };
     const lancer = f.get("intention") !== "brouillon", avant = s.mails.navette, r = champ(f, "rythme") ?? "", actif = !!avant?.actif || lancer;
     if (actif && !s.date_debut) return { erreur: "Ajoutez d'abord la date de début de la session." };
-    const alternants = await lireAlternants(sb, s), tuteurs = { ...avant?.tuteurs }, faux: string[] = [];
-    for (const { a } of alternants) {
+    // sans saisie de l'équipe : ce que disent le contrat et la fiche de la société. On ne le recopie pas, pour suivre leurs changements.
+    const alternants = await lireAlternants(sb, { ...s, mails: { ...s.mails, navette: undefined } }), tuteurs = { ...avant?.tuteurs }, faux: string[] = [];
+    for (const { a, tuteur } of alternants) {
       const nom = champ(f, `nom.${a.id}`)?.slice(0, 120), email = champ(f, `email.${a.id}`)?.slice(0, 200);
-      if (!nom && !email) { delete tuteurs[a.id]; continue; }
+      if ((!nom && !email) || ((nom ?? "") === (tuteur.nom ?? "") && (email ?? "") === (tuteur.email ?? ""))) { delete tuteurs[a.id]; continue; }
       if (email && !emailValide(email)) faux.push(`${nomApprenant(a)} : adresse à vérifier.`);
       else if (email && email.toLowerCase() === a.email?.toLowerCase()) faux.push(`${nomApprenant(a)} : c'est sa propre adresse, il faut celle de son maître d'apprentissage.`);
       tuteurs[a.id] = { nom: nom ?? "", email: email ?? "" };

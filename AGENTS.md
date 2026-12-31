@@ -81,7 +81,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Fiche navette
 
 - Écran `/sessions/[id]/navette`, une session à la fois, rien ne part sans lancement (`sessions.mails.navette.actif`). Dates, textes et signaux dans `src/lib/qualiopi/navette.ts` (fonctions pures), envois dans `navetteMoteur.ts`, modèle `navette` dans `src/data/qualiopi.ts`.
-- Règle de la direction (31/12/2026) : seulement les alternants rattachés à une société (`concerne`). Une personne ne reçoit sa fiche que si son e-mail et celui de son maître d'apprentissage ou tuteur sont connus : saisi sur l'écran, sinon lu dans le contrat. Jamais le contact général de l'entreprise.
+- Règle de la direction (31/12/2026) : seulement les alternants rattachés à une société (`concerne`). Une personne ne reçoit sa fiche que si son e-mail et celui de son maître d'apprentissage ou tuteur sont connus : saisi sur l'écran, sinon lu dans le contrat. Règle de la direction (31/12/2026) : le mail du maître d'apprentissage est celui de la société. À défaut d'adresse à lui, `lireAlternants` prend donc celle de la société (contrat, sinon premier contact de la fiche qui a un e-mail).
 - L'alternant répond à l'abri de son employeur : ne jamais envoyer la fiche remplie à l'entreprise, ni écrire le motif d'un signal dans une tâche ou un mail.
 - Rythme par défaut : à chaque fin de bloc, comme dans le dossier Qualiopi du CFA (`RYTHME_DEFAUT`). C'est la fiche de liaison `bilan_bloc`, signée à trois, qui part. Les dates (`sessions.mails.fins`) se saisissent ici ou dans « Mails aux candidats ». La fiche courte `navette` est une option en plus.
 
