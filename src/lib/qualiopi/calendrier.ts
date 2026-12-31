@@ -1,4 +1,5 @@
 import { MODELES } from "@/data/qualiopi";
+import { MODELES_TESTS, testDeFormation } from "@/data/tests";
 import { ajouterJours } from "../dates";
 import { lireBlocs, lireObjectifs } from "./contenu";
 
@@ -50,14 +51,18 @@ export const estLongue = (debut: string, fin: string) => ajouterJours(debut, LON
 /** Dernier jour de formation, ou la veille de l'examen s'il tombe avant. */
 export const dateAvisFin = (fin: string, m: ReglagesMails) => (m.examen_date && m.examen_date <= fin ? ajouterJours(m.examen_date, -1) : fin);
 
-/** Test envoyé avec la candidature. Le titre FPA a son propre test des prérequis ; ses blocs sont vus le premier jour. */
+/** Test envoyé avec la candidature : celui de la formation s'il existe. Pour le titre FPA, les blocs sont vus en plus le premier jour. */
 export function testCandidature(i: Infos): string | null {
+  const propre = testDeFormation(i.formation);
+  if (propre) return propre;
   if (i.rncp?.replace(/\D/g, "") === MODELES.prerequis_fpa.rncp) return "prerequis_fpa";
   return lireBlocs(i.blocs, i.rncp).length ? "positionnement" : lireObjectifs(i.objectifs).length ? "positionnement_court" : null;
 }
 
 /** Les tests qui peuvent accompagner la candidature. */
-export const TESTS: readonly string[] = ["positionnement", "positionnement_court", "prerequis_fpa"];
+export const TESTS: readonly string[] = ["positionnement", "positionnement_court", "prerequis_fpa", ...Object.keys(MODELES_TESTS)];
+/** Tests qui remplacent le positionnement du premier jour : on ne redemande pas la même chose. */
+export const remplaceJour1 = (cle: string | null) => !!cle && TESTS.includes(cle) && cle !== "prerequis_fpa" && cle !== "test_fpa";
 /** Motif d'un document reçu autrement (papier, mail, Drive) : il garde sa place, donc aucun envoi automatique ne le redemande. */
 export const DEJA_RECU = "Déjà reçu en dehors du Cockpit : ne pas le redemander.";
 export const dejaRecu = (d: { statut: string; motif: string | null }) => d.statut === "annule" && d.motif === DEJA_RECU;
@@ -69,7 +74,7 @@ const liste = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).jo
 /** `types` : les types de contrat présents dans la session. */
 export function calendrier(s: { date_debut: string; date_fin: string }, m: ReglagesMails, i: Infos, types: TypeContrat[]): Moment[] {
   const { date_debut: debut, date_fin: fin } = s, blocs = lireBlocs(i.blocs, i.rncp), app = types.includes("apprentissage"), autres = types.some((t) => t !== "apprentissage") || !types.length, l: Moment[] = [], test = testCandidature(i);
-  const vu = m.candidature && (test === "positionnement" || test === "positionnement_court"), sorte = (t: TypeContrat, tot: boolean) => Object.values(SORTES).filter((x) => x.pour.includes(t) && x.tot === tot).map((x) => x.nom.split(",")[0].toLowerCase());
+  const vu = m.candidature && remplaceJour1(test), sorte = (t: TypeContrat, tot: boolean) => Object.values(SORTES).filter((x) => x.pour.includes(t) && x.tot === tot).map((x) => x.nom.split(",")[0].toLowerCase());
   const mettre = (cle: string, quand: string, le: string | null, quoi: string, qui: string, auto = true) => l.push({ cle, quand, le, quoi, qui, auto });
   if (m.candidature) mettre("candidature", "Dès l'arrivée dans la session", null, `Dossier de candidature${test ? ", test de positionnement" : ""}, règlement intérieur${types.some((t) => t !== "autre") ? ". En alternance : livret d'accueil aussi" : ""}`, "Candidat");
   mettre("inscription", "Le jour où le contrat ou la convention part à signer", null, `Programme et règlement intérieur${(["apprentissage", "pro"] as const).filter((t) => types.includes(t)).map((t) => `. ${NOMS_TYPES[t]} : ${liste([...sorte(t, true).slice(1), ...sorte(t, false)])} en plus`).join("")}. Le document à signer arrive dans son propre mail`, "Candidat", types.some((t) => t !== "autre"));

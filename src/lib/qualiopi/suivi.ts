@@ -2,11 +2,12 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Donnees } from "@/data/alternance";
 import { LIBRE, MODELES, REGLAGES_ORGANISME, REGLAGES_SESSION, nomRole, type Role } from "@/data/qualiopi";
+import { sectionResultat, TESTS_FORMATION } from "@/data/tests";
 import { lireCfa, type Organisme } from "../alternance/dossier";
 import { ouvrirCircuit, rappelerSignatures } from "../circuit";
 import { aujourdhuiParis } from "../dates";
 import { maintenantParis } from "../emargement";
-import { dateFr } from "../format";
+import { dateFr, dateHeureFr } from "../format";
 import type { PieceJointe } from "../mail";
 import { archiver, archiverSigne, envoyerEtTracer, lirePieces } from "./archive";
 import type { ReglagesMails } from "./calendrier";
@@ -76,6 +77,9 @@ export async function contenu(sb: SupabaseClient, d: DocumentQ) {
   };
   const pied = [cfa.denomination, cfa.siret && `SIRET ${cfa.siret}`, cfa.nda && `Déclaration d'activité n° ${cfa.nda}`, d.titre, d.indicateurs.length ? `Qualiopi, indicateur${d.indicateurs.length > 1 ? "s" : ""} ${d.indicateurs.join(", ")}` : "", `Réf. ${d.id.slice(0, 8)}`].filter(Boolean).join(" · ");
   const x = m ? developper(m, v, blocs, d.bloc, d.donnees.stagiaires?.map((x) => x.nom)) : { sections: [], manques: [] };
+  // test de positionnement rendu : date réelle de la réponse et résultat, avant la lecture par l'équipe
+  const rendu = d.participants_qualiopi.find((p) => p.role === "apprenant" && p.recu_le), fin = rendu && sectionResultat(d.modele, { reponses: rendu.reponses, email: rendu.email, recu: dateHeureFr(rendu.recu_le) });
+  if (fin) x.sections.splice(x.sections.findIndex((y) => y.role === "proprev"), 0, fin as typeof x.sections[number]);
   return { modele: m, sections: x.sections, manques: x.manques.map((k) => LIBELLES[k] ?? k), pied };
 }
 
@@ -123,6 +127,7 @@ async function programmeDe(admin: SupabaseClient, d: DocumentQ): Promise<PieceJo
 const RAISONS: [(d: DocumentQ) => boolean, string, (f: string) => string][] = [
   [(d) => !!d.donnees.inscription, "Votre inscription : programme et documents", (f) => `Votre inscription${f.replace(" pour ", " à ")} se prépare. Vous trouverez en pièces jointes le programme et les documents à lire avant de vous engager. Le contrat ou la convention à signer arrive dans un autre mail.`],
   [(d) => d.modele === "candidature", "Votre candidature : documents à remplir", (f) => `Merci pour votre candidature${f.replace(" pour ", " à ")}. Lisez les documents joints, puis remplissez ce qui suit : nous vous recontactons ensuite pour un entretien.`],
+  [(d) => Object.hasOwn(TESTS_FORMATION, d.modele ?? ""), "Votre test de positionnement", (f) => `Pour adapter la formation${f.replace(" pour la formation", "")} à votre niveau, pouvez-vous répondre, s'il vous plaît, à un petit test en ligne ? Ce n'est pas un examen. Vous pouvez le faire sur votre téléphone : rien à imprimer, rien à signer, rien à scanner. Merci d'avance.`],
 ];
 export const mailRemplir = (admin: SupabaseClient, d: DocumentQ, p: Participant, relance: boolean) => mailGroupe(admin, [{ d, p }], relance);
 /** Un seul mail pour tous les documents qu'une même personne doit remplir le même jour. */
