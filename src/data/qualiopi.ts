@@ -23,6 +23,8 @@ export type Modele = {
   signent?: Role[];
   /** personnes ajoutées à la main à la création, qui signent toutes */
   membres?: boolean;
+  /** il en faut au moins une : question posée à la création */
+  quiSigne?: string;
   /** reçoivent le PDF définitif en pièce jointe */
   remise?: Role[];
   parBloc?: boolean;
@@ -208,6 +210,40 @@ export const MODELES: Record<string, Modele> = {
       ] },
     ],
   },
+  suivi_parcours: {
+    nom: "Fiche de suivi et d'adaptation du parcours", indicateurs: [10, 26], famille: "Pendant la formation", quand: "Après le positionnement, puis à chaque changement de parcours", pour: "apprenant", signent: ["apprenant", "proprev"],
+    sections: [
+      entete(POUR_APPRENTI),
+      { titre: "Adaptations décidées après le positionnement", role: "proprev", blocs: [
+        { k: "date", l: "Décidé le", type: "date", requis: true }, { grille: "niveau", l: "Niveau de départ", options: ["À acquérir", "En partie", "Acquis"], lignes: "blocs" }, { grille: "parcours", l: "Adaptation du parcours", options: ["Aucune", "Renforcement", "Allègement"], lignes: "blocs" },
+        ouvert("moyens", "Moyens prévus", true), choix("rythme", "Rythme et emploi du temps", ["Standard", "Adapté"]), { k: "rythme_detail", l: "Si adapté, lequel", si: ["rythme", "Adapté"] },
+        choix("duree", "Durée du contrat", ["Standard", "Réduite", "Allongée", "Sans objet"]), { k: "duree_motif", l: "Motif, si la durée change" },
+      ] },
+      { titre: "Besoins particuliers et situation de handicap", role: "proprev", blocs: [
+        { p: "N'écrivez jamais de diagnostic médical : seulement les besoins et les aménagements." },
+        choix("besoin", "RQTH ou besoin signalé", ["Non", "Oui", "Demande en cours"]), { k: "besoins", l: "Besoins identifiés", type: "long", si: ["besoin", "Oui"] },
+        { k: "amenagements", l: "Aménagements de la formation", type: "cases", options: ["Rythme, pauses", "Supports adaptés", "Place en salle", "Aide humaine", "Accès aux locaux", "Aménagement de l'examen", "Autre"] }, { k: "partenaires", l: "Partenaires sollicités" },
+      ] },
+    ],
+  },
+  remise_supports: {
+    nom: "Remise des supports de cours", indicateurs: [19], famille: "Pendant la formation", quand: "Au début de chaque module, ou une fois par bloc", pour: "apprenant", signent: ["apprenant"],
+    sections: [
+      entete(POUR_APPRENANT),
+      { titre: "Supports remis", role: "proprev", blocs: [{ lignes: "supports", l: "Supports", colonnes: ["Module", "Support de cours", "Remis le"], n: 8 }, choix("forme", "Forme", ["Papier", "Numérique", "Les deux"])] },
+      { titre: "", blocs: [{ p: "Je reconnais avoir reçu les supports de cours listés ci-dessus. Une version adaptée (caractères agrandis, version numérique) est remise sur demande au référent handicap : {ref_handicap}." }] },
+    ],
+  },
+  atelier: {
+    nom: "Participation à un atelier citoyen ou de prévention", indicateurs: [14, 15], famille: "Pendant la formation", quand: "Le jour de l'atelier", pour: "apprenant", signent: ["apprenant", "formateur"], minutes: 2,
+    sections: [
+      { titre: "", blocs: [POUR_APPRENANT, { info: [["Intervenant", "{formateur}"]] }, { p: "Cette fiche s'ajoute à l'émargement de la demi-journée, elle ne le remplace pas." }] },
+      { titre: "L'atelier", role: "apprenant", blocs: [
+        choix("atelier", "Atelier suivi", ["Droits et devoirs, aides possibles", "Usage responsable du numérique", "Prévenir le harcèlement, le sexisme et les discriminations", "Égalité entre les femmes et les hommes, mixité des métiers", "Engagement citoyen", "Projet professionnel", "Santé et sécurité", "Autre"]),
+        { k: "autre", l: "Si autre, lequel", si: ["atelier", "Autre"] }, { k: "date", l: "Date de l'atelier", type: "date", requis: true }, ouvert("retenu", "Ce que je retiens", true), choix("avis", "Cet atelier m'a été utile", ["Oui", "En partie", "Non"]),
+      ] },
+    ],
+  },
   missions: {
     nom: "Missions confiées en entreprise", indicateurs: [13], famille: "Pendant la formation", quand: "Au début du contrat", pour: "apprenant", signent: ["apprenant", "entreprise", "proprev"], minutes: 10, alternance: true, parcours: { base: "debut", jours: 7 },
     sections: [
@@ -368,6 +404,34 @@ export const MODELES: Record<string, Modele> = {
       { titre: "Attestation", role: "formateur", blocs: [{ k: "date", l: "Date de la sensibilisation", type: "date", requis: true }, ouvert("retenu", "Ce que vous retenez", true)] },
     ],
   },
+  egalite_entreprise: {
+    nom: "Sensibilisation du maître d'apprentissage : égalité, prévention des violences", indicateurs: [12, 13, 14, 15], famille: "Équipe et formateurs", quand: "Au début du contrat", pour: "apprenant", signent: ["entreprise", "proprev"], minutes: 5, alternance: true,
+    sections: [
+      entete(POUR_APPRENTI),
+      { titre: "Égalité et mixité des métiers", blocs: [{ ul: ["Mêmes missions, mêmes exigences, même évaluation, quel que soit le sexe ; pas de remarque sur l'apparence ou la vie privée.", "Présenter tous les métiers de l'entreprise sans stéréotype."] }] },
+      { titre: "Ce que la loi interdit", blocs: [{ ul: ["L'agissement sexiste : tout agissement lié au sexe d'une personne qui porte atteinte à sa dignité (Code du travail, L. 1142-2-1).", "Le harcèlement sexuel : propos ou comportements à connotation sexuelle ou sexiste répétés, ou une seule pression grave (L. 1153-1).", "La discrimination : traiter une personne moins favorablement en raison du sexe, de l'origine, du handicap, de l'âge, des convictions… (L. 1132-1)."] }] },
+      { titre: "Que faire", blocs: [{ ul: ["Écouter la personne, ne pas minimiser, noter les faits : dates, propos, témoins.", "Prévenir sans attendre le centre : {ref_peda}.", "L'employeur doit faire cesser les faits. L'apprenti peut aussi s'adresser au médecin du travail ou à l'inspection du travail.", "Défenseur des droits : defenseurdesdroits.fr ; 3919 pour les violences faites aux femmes ; urgence : 17 ou 112."] }] },
+      { titre: "Attestation", role: "entreprise", blocs: [{ k: "lu", l: "J'ai lu cette fiche et j'ai pu poser mes questions au centre", type: "cases", options: ["Oui"], requis: true }, ouvert("questions", "Vos questions ou remarques")] },
+    ],
+  },
+  competences_formateur: {
+    nom: "Vérification des compétences d'un formateur", indicateurs: [21, 27], famille: "Équipe et formateurs", quand: "Avant la première intervention", pour: "formateur", signent: ["proprev", "formateur"],
+    sections: [
+      entete({ info: [["Formateur", "{formateur}"], ["Formation", "{formation}"]] }),
+      { titre: "Compétences et pièces vérifiées", role: "proprev", blocs: [
+        { grille: "pieces", l: "Compétence ou pièce", options: ["Oui", "Non", "Sans objet"], lignes: ["Titre ou diplôme dans le domaine enseigné (original vu)", "Expérience de formateur ou expérience du métier", "Maîtrise du référentiel de la certification", "Conception, animation et accompagnement individualisé", "Outils numériques de formation", "Déclaration d'activité et SIRET (prestataire)", "Assurance responsabilité civile professionnelle en cours de validité", "Accueil d'une personne en situation de handicap"] },
+        ouvert("preuves", "Preuves vues, avec leurs dates", true), { k: "date", l: "Date de l'entretien", type: "date", requis: true }, { k: "mene_par", l: "Entretien mené par", requis: true },
+        choix("avis", "Avis", ["Compétences vérifiées, intervenant retenu", "Retenu, pièce à fournir", "Non retenu"]), { k: "manque", l: "Pièce à fournir et date limite", si: ["avis", "Retenu, pièce à fournir"] },
+      ] },
+    ],
+  },
+  fiche_poste: {
+    nom: "Fiche de poste", indicateurs: [18, 21], famille: "Équipe et formateurs", quand: "À l'arrivée, puis à chaque changement de mission", pour: "aucun", membres: true, quiSigne: "Titulaire du poste, qui signe", signent: ["proprev"],
+    sections: [{ titre: "Poste", role: "proprev", blocs: [
+      { k: "titulaire", l: "Titulaire", requis: true }, { k: "intitule", l: "Intitulé du poste", requis: true }, choix("statut", "Statut", ["Salarié", "Dirigeant", "Sous-traitant"]), { k: "relations", l: "Travaille avec, et sous la responsabilité de", requis: true }, { k: "lieu", l: "Lieu et rythme", requis: true },
+      ouvert("mission", "Mission", true), ouvert("activites", "Activités principales", true), ouvert("associees", "Activités associées"), ouvert("competences", "Compétences et connaissances demandées", true),
+    ] }],
+  },
   sous_traitance: {
     nom: "Convention de sous-traitance avec un formateur", indicateurs: [18, 27], famille: "Équipe et formateurs", quand: "Avant la première intervention", pour: "formateur", signent: ["formateur", "proprev"],
     sections: [
@@ -378,6 +442,27 @@ export const MODELES: Record<string, Modele> = {
       { titre: "Article 4. Conditions financières", role: "proprev", blocs: [{ k: "prix", l: "Prix (ex. 35 € HT par heure réalisée)", requis: true }, { k: "paiement", l: "Facturation et paiement (ex. facture mensuelle, paiement à réception)", requis: true }] },
       { titre: "Article 5. Indépendance, confidentialité, données personnelles", blocs: [{ p: "La présente convention ne crée aucun lien de subordination. Chaque partie reste propriétaire de ses supports. Le sous-traitant garde confidentielles les informations sur les apprenants et les entreprises et traite les données personnelles uniquement pour la mission, dans le respect du RGPD." }] },
       { titre: "Article 6. Fin et litiges", blocs: [{ p: "La convention prend effet à la dernière signature et s'applique jusqu'au {fin}. Chaque partie peut y mettre fin par écrit avec un préavis de 15 jours, ou sans préavis en cas de manquement grave. Les parties recherchent d'abord une solution amiable ; à défaut, le litige est porté devant les tribunaux compétents de {tribunal}." }] },
+    ],
+  },
+  avenant_sous_traitance: {
+    nom: "Avenant à la convention de sous-traitance", indicateurs: [27], famille: "Équipe et formateurs", quand: "Quand les missions, la durée ou les exigences changent", pour: "formateur", signent: ["formateur", "proprev"],
+    sections: [
+      { titre: "Entre les soussignés", blocs: [{ p: "{organisme}, {organisme_adresse}, SIRET {siret}, déclaration d'activité n° {nda}, représenté par {signataire}, ci-après « l'organisme »," }, { p: "et {formateur}, SIRET {formateur_siret}, déclaration d'activité n° {formateur_nda}, ci-après « le sous-traitant »." }] },
+      { titre: "Article 1. Convention modifiée et conditions", role: "proprev", blocs: [{ k: "convention", l: "Convention de sous-traitance signée le", type: "date", requis: true }, ouvert("missions", "Missions et contenu confiés", true), { k: "duree", l: "Durée confiée (heures au plus)", requis: true }, { k: "periode", l: "Période", requis: true }, { k: "montant", l: "Montant (ex. 35 € HT par heure réalisée, plafond)", requis: true }, ouvert("autres", "Autres changements")] },
+      { titre: "Article 2. Respect du référentiel national qualité", blocs: [{ ul: ["Violences et discriminations : appliquer la procédure et signaler tout fait le jour même.", "Programme et évaluations : suivre le déroulé et les grilles.", "Heures : déclarer toute heure non réalisée le jour même.", "Observations de séance et points de suivi : y participer.", "Compétences : suivre et justifier sa formation continue, une fois par an.", "Handicap : appliquer les adaptations décidées.", "Évaluation des enseignements : prendre connaissance des résultats et proposer des améliorations."] }] },
+      { titre: "Article 3. Documents à jour", blocs: [{ p: "Le sous-traitant remet, avant la signature puis à chaque échéance, une attestation d'assurance responsabilité civile professionnelle en cours de validité. À défaut, l'organisme peut suspendre la mission. Le sous-traitant ne peut pas confier la mission à un tiers." }] },
+      { titre: "Article 4. Prise d'effet", blocs: [{ p: "L'avenant prend effet à la dernière signature et s'applique jusqu'à la fin de la convention. Les autres articles de la convention restent inchangés." }] },
+    ],
+  },
+  observation: {
+    nom: "Observation d'une séance", indicateurs: [20, 21, 22], famille: "Équipe et formateurs", quand: "Pendant le premier mois, puis selon le calendrier de supervision", pour: "formateur", signent: ["proprev", "formateur"],
+    sections: [
+      entete({ info: [["Formateur observé", "{formateur}"], ["Formation", "{formation}"]] }),
+      { titre: "Séance observée", role: "proprev", blocs: [
+        { k: "date", l: "Date de la séance", type: "date", requis: true }, { k: "seance", l: "Séance et module", requis: true }, { k: "observateur", l: "Observateur", requis: true },
+        { grille: "criteres", l: "Critère", options: ["Maîtrisé", "Correct", "À améliorer"], lignes: ["L'objectif est annoncé et correspond au déroulé", "Le contenu est exact et conforme au référentiel", "Les méthodes sont variées et adaptées au groupe", "Les apprenants participent et produisent", "Les consignes et le temps sont maîtrisés", "La compréhension est vérifiée, avec remédiation", "Le lien avec l'entreprise est fait", "Les supports validés sont utilisés et accessibles", "Les adaptations décidées sont appliquées", "La posture est respectueuse et sans stéréotype", "L'émargement est signé à la demi-journée"] },
+        ouvert("forts", "Points forts", true), ouvert("progres", "Axes de progrès et délai", true), ouvert("retour", "Retour du formateur pendant l'entretien"),
+      ] },
     ],
   },
   bilan_formateur: {
@@ -399,8 +484,25 @@ export const MODELES: Record<string, Modele> = {
     ],
   },
   // ---------- Vie de l'organisme ----------
+  reunion: {
+    nom: "Compte rendu et présence d'une réunion d'équipe", indicateurs: [18, 32], famille: "Vie de l'organisme", quand: "Chaque mois", pour: "aucun", membres: true, quiSigne: "Personnes présentes, qui signent", signent: ["proprev"],
+    sections: [{ titre: "Réunion", role: "proprev", blocs: [
+      { k: "date", l: "Date", type: "date", requis: true }, choix("type", "Type", ["Coordination pédagogique", "Réunion qualité", "Autre"]), { k: "absents", l: "Personnes excusées ou absentes" }, ouvert("points", "Points abordés", true),
+      { lignes: "decisions", l: "Décisions et actions", colonnes: ["Décision ou action", "Responsable", "Échéance"], n: 6 }, { k: "prochaine", l: "Prochaine réunion", type: "date" },
+    ] }],
+  },
+  designation: {
+    nom: "Désignation d'un référent", indicateurs: [20, 26], famille: "Vie de l'organisme", quand: "À la prise de fonction, puis à chaque changement", pour: "aucun", membres: true, quiSigne: "Personne désignée, qui signe", signent: ["proprev"],
+    sections: [
+      { titre: "Décision", role: "proprev", blocs: [
+        { k: "personne", l: "Personne désignée", requis: true }, { k: "fonctions", l: "Fonction", type: "cases", options: ["Référent handicap", "Référent mobilité", "Référent signalements (violences, harcèlement, discriminations)", "Suppléant du référent signalements", "Médiateur interne", "Référent pédagogique", "Référent qualité"], requis: true },
+        { k: "effet", l: "À partir du", type: "date", requis: true }, ouvert("missions", "Missions", true), { k: "contact", l: "Contact à communiquer aux apprenants", requis: true },
+      ] },
+      { titre: "", blocs: [{ p: "La personne désignée accepte cette mission et s'engage à la confidentialité." }] },
+    ],
+  },
   conseil: {
-    nom: "Compte rendu et présence du conseil de perfectionnement", indicateurs: [20, 32], famille: "Vie de l'organisme", quand: "Avant l'ouverture d'une formation en apprentissage, puis au moins une fois par an", pour: "aucun", membres: true, signent: ["proprev"],
+    nom: "Compte rendu et présence du conseil de perfectionnement", indicateurs: [20, 32], famille: "Vie de l'organisme", quand: "Avant l'ouverture d'une formation en apprentissage, puis au moins une fois par an", pour: "aucun", membres: true, quiSigne: "Membres présents, qui signent", signent: ["proprev"],
     sections: [
       { titre: "Réunion", role: "proprev", blocs: [
         { k: "date", l: "Date", type: "date", requis: true }, { k: "horaires", l: "Horaires", requis: true }, { k: "lieu", l: "Lieu", requis: true }, { k: "absents", l: "Membres excusés ou absents" },
@@ -410,6 +512,14 @@ export const MODELES: Record<string, Modele> = {
       { titre: "Avis et décisions", role: "proprev", blocs: [ouvert("avis", "Avis du conseil", true), { lignes: "decisions", l: "Décisions et actions", colonnes: ["Décision ou action", "Responsable", "Échéance"], n: 5 }, { k: "prochaine", l: "Prochaine réunion", type: "date" }] },
     ],
   },
+  audit_interne: {
+    nom: "Audit interne", indicateurs: [32], famille: "Vie de l'organisme", quand: "Une fois par an, et avant chaque audit de certification", pour: "aucun", membres: true, quiSigne: "Auditeur interne, qui signe", signent: ["proprev"],
+    sections: [{ titre: "Audit", role: "proprev", blocs: [
+      { k: "date", l: "Date de l'audit", type: "date", requis: true }, { k: "auditeur", l: "Auditeur interne", requis: true, aide: "Personne n'audite son propre travail." }, { k: "perimetre", l: "Périmètre", requis: true },
+      { grille: "criteres", l: "Critère", options: ["Conforme", "Écart", "Non vu"], lignes: ["1. Information du public (indicateurs 1 à 3)", "2. Objectifs et adaptation (4 à 8)", "3. Accueil, suivi, évaluation (9 à 16)", "4. Moyens et encadrement (17 à 20)", "5. Compétences du personnel (21 et 22)", "6. Environnement professionnel (23 à 29)", "7. Appréciations et amélioration (30 à 33)"] },
+      { lignes: "ecarts", l: "Écarts et actions", colonnes: ["Indicateur", "Écart et preuve vue", "Action, responsable", "Délai"], n: 8 }, ouvert("conclusion", "Conclusion", true),
+    ] }],
+  },
   reclamation: {
     nom: "Fiche de réclamation", indicateurs: [31], famille: "Vie de l'organisme", quand: "Dès qu'une réclamation arrive", pour: "apprenant",
     minutes: 5, remise: ["apprenant"],
@@ -418,6 +528,13 @@ export const MODELES: Record<string, Modele> = {
       { titre: "Réponse de l'organisme", role: "proprev", blocs: [{ p: "Accusé de réception sous 48 h ouvrées, analyse sous 5 jours, réponse écrite sous 10 jours ouvrés." }, { k: "accuse", l: "Accusé de réception envoyé le", type: "date", requis: true }, ouvert("cause", "Analyse et cause", true), ouvert("reponse", "Réponse et action mise en place", true), { k: "cloture", l: "Clôture le", type: "date", requis: true }, choix("amelioration", "Action d'amélioration à inscrire au plan")] },
       { titre: "En cas de désaccord", blocs: [{ p: "Vous pouvez saisir la direction de {organisme}. Pour un litige lié au contrat d'apprentissage, vous pouvez saisir le médiateur de l'apprentissage de la chambre consulaire compétente." }] },
     ],
+  },
+  accord_mediation: {
+    nom: "Accord de médiation interne", indicateurs: [30, 31], famille: "Vie de l'organisme", quand: "Le jour de la rencontre, si les personnes sont d'accord", pour: "aucun", membres: true, quiSigne: "Personnes en désaccord et médiateur, qui signent", signent: ["proprev"],
+    sections: [{ titre: "Accord", role: "proprev", blocs: [
+      { p: "Pas de médiation interne pour des violences, un harcèlement ou une discrimination : la procédure de signalement s'applique." },
+      { k: "date", l: "Date de la rencontre", type: "date", requis: true }, { k: "mediateur", l: "Médiateur", requis: true }, ouvert("objet", "Objet du désaccord", true), { lignes: "engagements", l: "Engagements de chacun", colonnes: ["Personne", "Engagement", "Pour le"], n: 5 }, { k: "suivi", l: "Point de suivi, un mois après", type: "date", requis: true },
+    ] }],
   },
   alea: {
     nom: "Fiche difficulté ou aléa", indicateurs: [31], famille: "Vie de l'organisme", quand: "Le jour même", pour: "aucun", signent: ["proprev"],
