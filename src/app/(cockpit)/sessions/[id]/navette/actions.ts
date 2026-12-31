@@ -6,10 +6,10 @@ import { aujourdhuiParis } from "@/lib/dates";
 import { champ } from "@/lib/format";
 import { journaliser } from "@/lib/journal";
 import { lireSessionQ } from "@/lib/qualiopi/candidats";
-import { emailValide } from "@/lib/qualiopi/contenu";
-import { RYTHMES, type ReglagesNavette, type Rythme } from "@/lib/qualiopi/navette";
+import { emailValide, lireBlocs } from "@/lib/qualiopi/contenu";
+import { RYTHME_DEFAUT, RYTHMES, type ReglagesNavette, type Rythme } from "@/lib/qualiopi/navette";
 import { complet, lireAlternants } from "@/lib/qualiopi/navetteMoteur";
-import { nomApprenant } from "@/lib/qualiopi/suivi";
+import { infosSession, nomApprenant } from "@/lib/qualiopi/suivi";
 import { supabaseServeur } from "@/lib/supabase/server";
 
 async function essayer(id: string, f: (sb: Awaited<ReturnType<typeof supabaseServeur>>, par: string) => Promise<Etat>): Promise<Etat> {
@@ -38,8 +38,12 @@ export async function reglerNavette(id: string, _: Etat, f: FormData): Promise<E
       tuteurs[a.id] = { nom: nom ?? "", email: email ?? "" };
     }
     if (faux.length) return { erreur: faux.join("\n") };
-    const navette: ReglagesNavette = { actif, rythme: Object.hasOwn(RYTHMES, r) ? r as Rythme : "mois", depuis: avant?.actif ? avant.depuis : aujourdhuiParis(), tuteurs };
-    const { error } = await sb.from("sessions").update({ mails: { ...s.mails, navette } }).eq("id", id);
+    const i = infosSession(s), rythme = Object.hasOwn(RYTHMES, r) ? r as Rythme : RYTHME_DEFAUT, fins = lireBlocs(i.blocs, i.rncp).map((_, n) => champ(f, `fin_${n}`)?.match(/^\d{4}-\d\d-\d\d$/)?.[0] ?? ""), dates = fins.filter(Boolean);
+    if (dates.some((d) => (s.date_debut && d < s.date_debut) || (s.date_fin && d > s.date_fin))) return { erreur: "Une fin de bloc tombe en dehors des dates de la session." };
+    if (dates.some((d, n) => n > 0 && d <= dates[n - 1])) return { erreur: "Les fins de bloc doivent se suivre, du premier bloc au dernier." };
+    if (actif && rythme === "bloc" && !dates.length) return { erreur: "Ajoutez la date de fin des blocs : c'est elle qui déclenche l'envoi." };
+    const navette: ReglagesNavette = { actif, rythme, depuis: avant?.actif ? avant.depuis : aujourdhuiParis(), tuteurs };
+    const { error } = await sb.from("sessions").update({ mails: { ...s.mails, fins, navette } }).eq("id", id);
     if (error) throw new Error(error.message);
     await journaliser(sb, par, "session", id, `fiche navette : ${avant?.actif || !actif ? "réglages" : "lancée"}`);
     if (!actif) return { message: "Enregistré. Rien ne part tant que vous n'avez pas lancé l'envoi." };

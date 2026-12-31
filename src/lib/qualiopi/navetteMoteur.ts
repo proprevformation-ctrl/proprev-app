@@ -1,15 +1,16 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Donnees } from "@/data/alternance";
-import { aujourdhuiParis } from "../dates";
+import { ajouterJours, aujourdhuiParis } from "../dates";
+import { dateFr } from "../format";
 import { lireCandidats, seul, type FaitsCandidat } from "./candidats";
 import { emailValide, lireBlocs } from "./contenu";
-import { aEnvoyer, echeances, type Echeance } from "./navette";
+import { aEnvoyer, DELAI_BILAN, echeances, RYTHME_DEFAUT, type Echeance } from "./navette";
 import { creerUn, signataireDe, type Personne } from "./parcours";
 import { infosSession, nomApprenant, tacheUnique, type SessionQ } from "./suivi";
 
-/** Sans réponse après les quatre rappels : on demande un appel, une seule fois. */
-const SILENCE = [16, 23];
+/** Sans réponse, on demande un appel, une seule fois : après les quatre rappels, ou à temps pour tenir le bilan à trois d'un bloc. */
+const SILENCE: Record<string, [number, number]> = { navette: [16, 23], bilan_bloc: [7, 14] };
 
 /** Règle de la direction (31/12/2026) : la fiche navette ne concerne que les personnes rattachées à une société. */
 export const concerne = (f: FaitsCandidat) => f.type !== "autre" && !f.rompu && !!f.a.entreprise_id;
@@ -28,7 +29,7 @@ export const complet = (f: { a: { email: string | null }; tuteur: Personne }) =>
 /** Fiches prévues pour une session. Un bloc sans compétences connues n'a pas de fiche de liaison. */
 export function prevues(s: SessionQ): Echeance[] {
   const i = infosSession(s), blocs = lireBlocs(i.blocs, i.rncp);
-  return s.date_debut ? echeances(s.date_debut, s.date_fin, s.mails.navette?.rythme ?? "mois", (s.mails.fins ?? []).slice(0, blocs.length)) : [];
+  return s.date_debut ? echeances(s.date_debut, s.date_fin, s.mails.navette?.rythme ?? RYTHME_DEFAUT, (s.mails.fins ?? []).slice(0, blocs.length)) : [];
 }
 export const fiche = (f: FaitsCandidat, e: Echeance) => f.docs.find((d) => (e.bloc ? d.modele === "bilan_bloc" && d.bloc === e.bloc : d.modele === "navette" && d.donnees.navette === e.cle));
 
@@ -41,6 +42,7 @@ async function passer(admin: SupabaseClient, s: SessionQ) {
     const signataire = await signataireDe(admin, s);
     for (const e of dues) {
       const reste = alternants.filter((f) => !fiche(f, e));
+      if (e.bloc && reste.some(complet)) await tacheUnique(admin, `Bilans à trois du bloc ${e.bloc}, au plus tard le ${dateFr(ajouterJours(e.le, DELAI_BILAN))} (${s.intitule})`, DELAI_BILAN - 3);
       for (const f of reste.filter(complet)) {
         await creerUn(admin, null, e.bloc ? "bilan_bloc" : "navette", { session: s, cible: { apprenant: f.a }, bloc: e.bloc, envoyerLe: jour, signataire, navette: e });
         faits++;
@@ -48,9 +50,9 @@ async function passer(admin: SupabaseClient, s: SessionQ) {
       if (reste.some((f) => !complet(f))) await tacheUnique(admin, `Fiche navette, ${e.periode} : compléter les e-mails qui manquent (${s.intitule})`, 3);
     }
   }
-  for (const f of alternants) for (const d of f.docs) if (d.modele === "navette" && d.statut === "envoye") for (const p of d.participants_qualiopi) {
+  for (const f of alternants) for (const d of f.docs) if (d.modele && SILENCE[d.modele] && d.donnees.navette && d.statut === "envoye") for (const p of d.participants_qualiopi) {
     const age = p.envoye_le && !p.recu_le ? (Date.now() - new Date(p.envoye_le).getTime()) / 864e5 : 0;
-    if (age >= SILENCE[0] && age < SILENCE[1]) await tacheUnique(admin, `Fiche navette, ${d.donnees.periode} : appeler ${p.role === "entreprise" ? `${f.tuteur.nom ?? "le maître d'apprentissage"} (alternance de ${nomApprenant(f.a)})` : nomApprenant(f.a)}, pas de réponse`, 3);
+    if (age >= SILENCE[d.modele][0] && age < SILENCE[d.modele][1]) await tacheUnique(admin, `Fiche ${d.modele === "navette" ? "navette" : "de liaison"}, ${d.donnees.periode} : appeler ${p.role === "entreprise" ? `${f.tuteur.nom ?? "le maître d'apprentissage"} (alternance de ${nomApprenant(f.a)})` : nomApprenant(f.a)}, pas de réponse`, 3);
   }
   return faits;
 }

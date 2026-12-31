@@ -11,7 +11,7 @@ import { dateFr, dateHeureFr } from "../format";
 import type { PieceJointe } from "../mail";
 import { archiver, archiverSigne, envoyerEtTracer, lirePieces } from "./archive";
 import type { ReglagesMails } from "./calendrier";
-import { aSignaler, moisFr, texteNavette } from "./navette";
+import { aSignaler, moisFr, texteLiaison, texteNavette } from "./navette";
 import { developper, emailValide, lireBlocs, nomFichier, remplissent, type Reponses, type Variables } from "./contenu";
 import { ajouterPageSignatures, pdfDocument } from "./pdf";
 
@@ -135,6 +135,7 @@ async function programmeDe(admin: SupabaseClient, d: DocumentQ): Promise<PieceJo
 }
 const RAISONS: [(d: DocumentQ) => boolean, string, (f: string, l: Envoi[]) => string][] = [
   [(d) => d.modele === "navette", "Votre fiche navette", (_, l) => texteNavette(l[0].p.role, l[0].d.donnees.periode ?? moisFr(l[0].d.created_at), l.flatMap(({ d }) => (d.apprenants ? [nomApprenant(d.apprenants)] : [])))],
+  [(d) => d.modele === "bilan_bloc", "Votre fiche de liaison", (_, l) => texteLiaison(l[0].p.role, l[0].d.bloc, l.flatMap(({ d }) => (d.apprenants ? [nomApprenant(d.apprenants)] : [])))],
   [(d) => !!d.donnees.inscription, "Votre inscription : programme et documents", (f) => `Votre inscription${f.replace(" pour ", " à ")} se prépare. Vous trouverez en pièces jointes le programme et les documents à lire avant de vous engager. Le contrat ou la convention à signer arrive dans un autre mail.`],
   [(d) => d.modele === "candidature", "Votre candidature : documents à remplir", (f) => `Merci pour votre candidature${f.replace(" pour ", " à ")}. Lisez les documents joints, puis remplissez ce qui suit : nous vous recontactons ensuite pour un entretien.`],
   [(d) => Object.hasOwn(TESTS_FORMATION, d.modele ?? ""), "Votre test de positionnement", (f) => `Pour adapter la formation${f.replace(" pour la formation", "")} à votre niveau, pouvez-vous répondre, s'il vous plaît, à un petit test en ligne ? Ce n'est pas un examen. Vous pouvez le faire sur votre téléphone : rien à imprimer, rien à signer, rien à scanner. Merci d'avance.`],

@@ -228,7 +228,7 @@ export const MODELES: Record<string, Modele> = {
     ],
   },
   navette: {
-    nom: "Fiche navette centre et entreprise", indicateurs: [12, 13], famille: "Pendant la formation", quand: "À chaque fin de mois en alternance, envoyée seule depuis la session", pour: "apprenant", siSignal: true, minutes: 3,
+    nom: "Fiche navette centre et entreprise", indicateurs: [12, 13], famille: "Pendant la formation", quand: "En plus de la fiche de liaison de fin de bloc, chaque mois ou tous les deux mois si la session le demande", pour: "apprenant", siSignal: true, minutes: 3,
     sections: [
       entete({ info: [["Période", "{periode}"], ["Alternant(e)", "{apprenant}"], ["Entreprise", "{entreprise}"], ["Maître d'apprentissage ou tuteur", "{tuteur}"], ["Formation", "{formation}"]] }),
       { titre: "Partie de l'alternant(e)", role: "apprenant", blocs: [
@@ -481,6 +481,18 @@ Bloc 4 : inscrire sa pratique dans une démarche de qualité et de responsabilit
 - Respecter et faire respecter la réglementation en formation
 - Réaliser une veille pour maintenir son expertise
 - Analyser ses pratiques professionnelles`,
+  "40990": `Bloc 1 : concevoir, organiser, mettre en œuvre et piloter des prestations de transport routier de marchandises jusqu'à la clôture des dossiers
+- Étudier la faisabilité des demandes de transport, les tarifer et transmettre une proposition technique
+- Affecter, affréter et planifier les moyens adaptés à la réalisation des opérations
+- Encadrer au quotidien une équipe de conducteurs dans le respect des réglementations
+- Coordonner l'exécution des opérations et contrôler l'atteinte des objectifs de qualité et de rentabilité
+Bloc 2 : piloter les trafics réguliers sous contrat de sous-traitance
+- Négocier et contractualiser les opérations de transport régulièrement sous-traitées
+- Superviser les opérations de traction, de groupage, de dégroupage et de camionnage
+- Assurer le service après-vente des opérations de livraison et de retour de marchandises
+Bloc 3 : optimiser l'ensemble des moyens liés à l'activité de transport
+- Animer et superviser l'activité du personnel du service exploitation
+- Reconstituer les indicateurs de performance de l'activité et préconiser des mesures correctives`,
 };
 
 export type Reglage = { k: string; l: string; long?: boolean; aide?: string; email?: boolean };

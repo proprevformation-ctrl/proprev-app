@@ -2,10 +2,14 @@ import { ajouterJours, joursFeries } from "../dates";
 
 /**
  * Fiche navette de l'alternance : dates, textes et signaux. Fonctions pures.
- * Le dossier Qualiopi de la direction demande une fiche de liaison à chaque fin de bloc et un contrôle à chaque fin de mois.
+ * Le dossier Qualiopi du CFA fixe le rythme : une fiche de liaison à chaque fin de bloc, puis un bilan à trois dans les dix jours
+ * (livret d'apprentissage, partie 1 « Comment fonctionne l'alternance »). C'est le réglage par défaut ; la fiche mensuelle est un plus.
  */
 export type Rythme = "mois" | "deux_mois" | "bloc";
-export const RYTHMES: Record<Rythme, string> = { mois: "Chaque fin de mois, et à chaque fin de bloc", deux_mois: "Tous les deux mois, et à chaque fin de bloc", bloc: "Seulement à chaque fin de bloc" };
+export const RYTHMES: Record<Rythme, string> = { bloc: "À chaque fin de bloc (rythme du dossier Qualiopi)", mois: "À chaque fin de bloc, avec une fiche courte chaque fin de mois en plus", deux_mois: "À chaque fin de bloc, avec une fiche courte tous les deux mois en plus" };
+export const RYTHME_DEFAUT: Rythme = "bloc";
+/** Bilan à trois : dans les dix jours qui suivent la fin du bloc. */
+export const DELAI_BILAN = 10;
 export type ReglagesNavette = {
   actif?: boolean; rythme: Rythme; /** jour du lancement : rien n'est rattrapé avant */ depuis?: string;
   /** maître d'apprentissage ou tuteur de chaque alternant, saisi par l'équipe */ tuteurs: Record<string, { nom: string; email: string }>;
@@ -60,6 +64,9 @@ export function aSignaler(role: string, r: Record<string, string>): string[] {
   return s;
 }
 
+export const texteLiaison = (role: string, bloc: number | null, alternants: string[]) => role === "entreprise"
+  ? `Le bloc ${bloc} de la formation se termine. Voici la fiche de liaison pour faire le point sur l'alternance de ${new Intl.ListFormat("fr").format(alternants)}. S'il vous plaît, donnez-nous votre appréciation : nous vous proposerons ensuite un court bilan à trois. Merci pour votre accompagnement.`
+  : `Le bloc ${bloc} de votre formation se termine. Voici votre fiche de liaison. S'il vous plaît, racontez-nous ce que vous avez appliqué en entreprise et ce qui reste difficile : nous préparons ensuite un court bilan à trois avec votre maître d'apprentissage ou tuteur.`;
 /** Début du mail, selon la personne. Le lien et la formule de fin sont ajoutés par l'envoi. */
 export const texteNavette = (role: string, periode: string, alternants: string[]) => role === "entreprise"
   ? `Voici la fiche navette de ${periode}, pour faire le point sur l'alternance de ${new Intl.ListFormat("fr").format(alternants)}. S'il vous plaît, dites-nous en trois minutes les missions confiées, les progrès et ce qu'il serait utile de revoir au centre. Merci pour votre accompagnement.`
