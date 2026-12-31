@@ -67,6 +67,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Ne pas renommer la clé (`k`, `grille`, `lignes`) d'un champ en service : les réponses déjà reçues y sont attachées.
 - Un document archivé est figé par la base. Pour le corriger : le retirer avec un motif et en refaire un, ou une « mention complémentaire ».
 - Tout mail d'un document passe par `envoyerEtTracer` : c'est la preuve d'envoi.
+- Tests de positionnement en ligne : questions et bonnes réponses dans `src/data/tests.ts` (jamais dans un composant client), écran `/qualiopi/tests`. Le résultat est un simple compte, sans IA ; il sert à adapter la formation, jamais à refuser ou classer. La date de réponse est toujours la vraie, même si la formation a commencé. Ne pas renuméroter les questions d'un test en service.
 
 ## Mails aux candidats
 

@@ -37,7 +37,7 @@ export default async function Qualiopi({ searchParams }: PageProps<"/qualiopi">)
     <>
       <div className="entete">
         <div><div className="surtitre">Formation</div><h1>Documents Qualiopi</h1><p>Créer, envoyer, faire remplir, faire signer. Chaque document fini se range seul dans son indicateur.</p></div>
-        <div className="barre"><Link className="bouton principal" href={`/qualiopi/nouveau${session ? `?session=${session}` : ""}`}>Créer un document</Link><Link className="bouton" href="/qualiopi/archives">Archives et dossier d&apos;audit</Link><Link className="bouton" href={`/qualiopi/reglages${session ? `?session=${session}` : ""}`}>Réglages</Link></div>
+        <div className="barre"><Link className="bouton principal" href={`/qualiopi/nouveau${session ? `?session=${session}` : ""}`}>Créer un document</Link><Link className="bouton" href="/qualiopi/tests">Tests de positionnement</Link><Link className="bouton" href="/qualiopi/archives">Archives et dossier d&apos;audit</Link><Link className="bouton" href={`/qualiopi/reglages${session ? `?session=${session}` : ""}`}>Réglages</Link></div>
       </div>
       <form className="barre">
         <select name="session" defaultValue={session ?? ""} aria-label="Session" style={{ width: "auto", flex: "0 1 420px" }}><option value="">Toutes les sessions</option>{(sessions ?? []).map((s) => <option key={s.id} value={s.id}>{s.intitule} · {dateFr(s.date_debut)}</option>)}</select>

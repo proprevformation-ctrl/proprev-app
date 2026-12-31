@@ -123,7 +123,7 @@ async function passer(admin: SupabaseClient, s: SessionQ, relancePieces: boolean
     if (m.candidature && !f.dossier && !f.inscription && (f.contrat === "aucun" || f.contrat === "a_preparer")) {
       await poser(f, "candidature", jour, { joints: jointsPour(m, f.type, "candidature") });
       const test = testCandidature(infos);
-      if (test && !f.docs.some((d) => TESTS.includes(d.modele ?? "") && dejaRecu(d))) await poser(f, test, jour);
+      if (test && !f.docs.some((d) => TESTS.includes(d.modele ?? "") && (dejaRecu(d) || (d.modele !== test && d.statut !== "annule")))) await poser(f, test, jour);
     }
     // dossier complet : l'analyse du besoin et la décision d'admission attendent l'équipe
     if (f.docs.some((d) => d.modele === "candidature" && (d.statut === "archive" || dejaRecu(d))) && !f.docs.some((d) => d.modele === "admission")) { await creerUn(admin, null, "admission", { session: s, cible: { apprenant: f.a }, signataire }); n++; }

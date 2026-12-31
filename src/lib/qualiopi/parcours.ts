@@ -5,7 +5,7 @@ import { client } from "@/data/pdc";
 import { MODELES, remplissentOuRecoivent, type Role } from "@/data/qualiopi";
 import { ajouterJours, aujourdhuiParis } from "../dates";
 import { lireBlocs, lireObjectifs } from "./contenu";
-import { dateAvisFin, DEJA_RECU, dejaRecu } from "./calendrier";
+import { dateAvisFin, DEJA_RECU, dejaRecu, remplaceJour1 } from "./calendrier";
 import { infosSession, nomApprenant, organismeDe, reglages, type SessionQ } from "./suivi";
 
 export type Personne = { nom: string | null; email: string | null };
@@ -95,6 +95,8 @@ export async function programmer(sb: SupabaseClient, par: string | null, s: Sess
     const cibles: Cible[] = x.pour === "formateur" ? (s.formateurs ? [{ formateur: s.formateurs }] : []) : apprenants.map((a) => ({ apprenant: a }));
     for (const c of cibles) {
       const a = c.apprenant, existe = deja.find((d) => d.modele === cle && (a ? d.apprenant_id === a.id : d.formateur_id === c.formateur!.id));
+      // le test en ligne de la formation tient lieu de positionnement du premier jour
+      if (!existe && cle.startsWith("positionnement") && a && deja.some((d) => d.apprenant_id === a.id && remplaceJour1(d.modele))) continue;
       if (cle === "attestation" && deja.some((d) => d.donnees.suite && d.apprenant_id === a?.id)) continue;
       if (o.suite && !o.suite.dossier && a && !a.entreprise_id && remplissentOuRecoivent(x).every((r) => r === "entreprise")) continue; // pas d'employeur à interroger
       if (o.suite?.dossier && a && cle === "avis_entreprise") {
