@@ -38,8 +38,14 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Avec l'abonnement : une tâche planifiée Claude suit `docs/agents-claude.md` et passe par `/api/agents/travail` (clé révocable, aucun droit d'envoi).
 - Un agent ajoute des lignes dans `propositions_ia`. Il n'envoie rien, ne modifie rien et ne supprime rien : seule une personne valide.
 - Interdit : noter, classer ou écarter un candidat ou un apprenant (usage à haut risque du règlement européen sur l'IA, annexe III).
-- Ne jamais transmettre à Claude un nom d'apprenant, un e-mail, un téléphone ou les notes d'un dossier.
+- Ne jamais transmettre à Claude un nom d'apprenant, un e-mail, un téléphone ou les notes d'un dossier. Seule exception, demandée par la direction le 31/12/2026 : la conversation de l'écran Assistant (voir ci-dessous).
 - `cle` doit rester stable tant que la situation n'a pas changé, sinon une proposition refusée revient chaque jour.
+
+## Conversation de l'assistant
+
+- Écran `/assistant`, réservé à la direction ; chacun ne voit que ses conversations. Un message réveille une tâche Claude (abonnement) qui suit `docs/assistant-conversation.md` et passe par `/api/agents/conversation`.
+- Les fiches lisibles sont listées dans `src/lib/assistant/fiches.ts` : jamais `contrats_alternance`, `questionnaires_alternance` ni `salaries_pdc`. Aucune fiche ne sort sans un message en cours d'un membre actif de la direction.
+- Claude lit et répond. Il ne modifie et n'envoie rien.
 
 ## Alternance
 

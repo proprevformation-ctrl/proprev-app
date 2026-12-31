@@ -299,3 +299,21 @@ label.bouton:focus-within { outline: 2px solid var(--accent); outline-offset: 2p
 .suite li.action > div span { color: var(--ink); }
 .suite li.attente b { color: var(--muted); font-weight: 600; }
 @media (max-width: 600px) { .suite li { grid-template-columns: minmax(0, 1fr) auto; } .suite li > div { grid-row: 2; grid-column: 1 / -1; } .suite li > .bouton { grid-row: 1; grid-column: 2; } }
+
+/* Conversation avec l'assistant */
+.conversation { display: grid; gap: 14px; }
+.conversation.survol { border-color: var(--accent); background: var(--accent-soft); }
+.conversation form { display: grid; gap: 10px; }
+.fil { max-height: 55vh; overflow-y: auto; display: grid; gap: 16px; align-content: start; }
+.echange { display: grid; gap: 10px; }
+.bulle { max-width: min(68ch, 88%); padding: 10px 14px; border-radius: 12px; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.bulle p { margin: 0; white-space: pre-line; }
+.bulle small { color: var(--muted); font-size: .78rem; }
+.bulle img { display: block; max-width: 100%; max-height: 220px; border-radius: 6px; border: 1px solid var(--line); }
+.bulle ul { margin: 0; padding: 8px 0 0 18px; border-top: 1px solid var(--line); font-size: .9rem; }
+.bulle.moi { justify-self: end; background: var(--accent-soft); }
+.bulle.claude { justify-self: start; background: var(--sunk); border: 1px solid var(--line); }
+.bulle.attente { color: var(--muted); }
+.jointes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.jointes li { border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: .9rem; overflow-wrap: anywhere; }
+.jointes button { border: 0; background: none; color: var(--crit); font-size: 1.1rem; line-height: 1; padding: 4px 6px; cursor: pointer; }

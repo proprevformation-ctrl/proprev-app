@@ -92,6 +92,12 @@ Les fichiers ajoutés, modifiés ou supprimés sont pris en compte à l'ouvertur
 Chaque extrait cité est recherché mot pour mot dans les documents (`src/lib/assistant/verdict.ts`) : sans preuve, la réponse n'est pas montrée et la question part à la direction.
 Ne mettre dans ce dossier ni dossier d'élève ni pièce d'identité : toute l'équipe peut en lire des extraits.
 
+### Conversation de la direction
+
+1. Exécuter `supabase/migrations/0140_conversation.sql`.
+2. Créer une tâche Claude sans horaire qui suit `docs/assistant-conversation.md`, puis lui ajouter un déclencheur API ([méthode](https://code.claude.com/docs/en/routines#add-an-api-trigger)).
+3. Coller l'adresse et le jeton dans l'écran Assistant. Le jeton ne peut que réveiller cette tâche et n'est plus jamais affiché. Limite de Claude : 30 réveils par heure ; au-delà, le passage horaire reprend les messages.
+
 ## Développement
 
 ```bash

@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { deposerReponse, questionsATraiter, ReponseQuestion } from "@/lib/assistant/travail";
+import { messagesOublies } from "@/lib/assistant/conversation";
 import { deposerPosts, PostRendu, postsAFaire } from "@/lib/communication/travail";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Mail } from "./regles";
@@ -37,6 +38,8 @@ export async function travailAFaire() {
   return {
     // une panne de l'assistant ne bloque ni les mails ni les fiches
     questions: await questionsATraiter(sb).catch((e: Error) => { console.error("Assistant, questions :", e.message); return []; }),
+    // messages de la direction restés sans réponse : voir docs/assistant-conversation.md
+    conversations: await messagesOublies(sb).then((n) => (n ? [{ en_attente: n }] : [])).catch((e: Error) => { console.error("Conversation :", e.message); return []; }),
     redactions: mails.data!.filter((p) => !eteints.has(p.agent)).slice(0, MAX_REDACTIONS).map((p) => {
       const { sujet, corps } = p.contenu as Mail;
       return { id: p.id, consigne: p.consigne, modele: corps ? { sujet, corps } : null };

@@ -5,7 +5,7 @@ Une tâche planifiée Claude, couverte par l'abonnement, passe du lundi au vendr
 ## Déroulement d'un passage
 
 1. `GET https://proprev-app.vercel.app/api/agents/travail` avec l'en-tête `Authorization: Bearer <clé>`. La clé est ajoutée par le réseau de l'environnement : envoyer une valeur factice, ne jamais la chercher ni l'afficher.
-2. Si les listes sont vides, s'arrêter sans message.
+2. Si les listes sont vides, s'arrêter sans message. Si `conversations` n'est pas vide, commencer par elle en suivant `docs/assistant-conversation.md` (même dépôt, branche main).
 3. Écrire les textes, en commençant par les questions, puis les relire une fois contre les règles ci-dessous.
 4. `POST` à la même adresse : `{"questions":[{"id","statut","reponse","citations":[{"passage","extrait"}],"motif"}],"redactions":[{"id","sujet","corps"}],"fiches":[{"entreprise_id","texte","sources":["https://…"]}],"posts":[{"id","texte"}]}`. Lire `refus` : corriger une fois ce qui peut l'être, ne pas insister.
 
