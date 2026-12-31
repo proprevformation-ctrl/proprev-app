@@ -101,3 +101,10 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Même site, installable depuis le navigateur (`src/app/manifest.ts`, `src/components/Installation.tsx`) et par le Play Store (`android/`, voir son README). Icônes tirées de `public/icones/embleme.svg`, redessiné d'après le logo PROPREV.
 - `public/sw.js` ne garde que la page « pas d'Internet ». Ne jamais y mettre en cache une page ou une donnée du Cockpit.
 - Tout nouvel écran se vérifie aussi à 390 px de large : la page ne doit pas déborder, seuls les tableaux défilent de côté.
+
+## Délégués de classe
+
+- Écran `/sessions/[id]/delegues`, vote de l'élève dans `/espace/[jeton]/delegues`. Règles et messages dans `src/data/delegues.ts`, calculs dans `src/lib/delegues.ts` (fonctions pures), urne, mails et procès-verbal dans `deleguesServeur.ts`.
+- Code du travail, R.6352-9 à R.6352-14 : obligatoire au-delà de 500 heures, pendant les cours, entre la 20e et la 40e heure. En retard, on vote quand même : le procès-verbal donne la vraie date et le motif. Ne jamais antidater.
+- Secret : le bulletin est chiffré dans l'appareil de l'élève ; l'urne ne garde ni nom, ni heure, ni ordre ; il faut deux codes pour compter. Ne jamais journaliser un bulletin ni un code, ni lire `urne` ou `cle_privee` ailleurs que dans le dépouillement.
+- Aucun mail ne part seul : une personne clique, un mail de chaque sorte par élève.

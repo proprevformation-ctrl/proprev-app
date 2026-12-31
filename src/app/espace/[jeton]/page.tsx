@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { lireAcces } from "@/lib/acces";
 import { duree, TYPES_LECON } from "@/lib/cours";
+import { phraseResultat, type Resultat } from "@/lib/delegues";
 import { adresseIp, etatSeance, horaire, LIBELLES_ETAT, nomComplet, type Seance } from "@/lib/emargement";
 import { sessionsDe } from "@/lib/espace";
 import { dateFr } from "@/lib/format";
@@ -15,13 +16,14 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
   const admin = supabaseAdmin();
   const ids = await sessionsDe(a);
   const apprenant = a.type === "apprenant";
-  const [{ data: sessions }, { data: seances }, { data: docs }, { data: sc }, { data: signes }, { data: prog }] = await Promise.all([
+  const [{ data: sessions }, { data: seances }, { data: docs }, { data: sc }, { data: signes }, { data: prog }, { data: elections }] = await Promise.all([
     admin.from("sessions").select("id, intitule, date_debut, date_fin, lieu, distanciel, formateur_id").in("id", ids).order("date_debut", { ascending: false }),
     admin.from("seances").select("id, session_id, date, debut, fin, cloturee_le, formateur_id").in("session_id", ids).order("date").order("debut"),
     admin.from("documents_session").select("id, session_id, titre").eq("type", "partage").in("session_id", ids).order("created_at"),
     admin.from("session_cours").select("session_id, cours(id, titre, description, publie, lecons(id, titre, type, ordre, duree_minutes))").in("session_id", ids),
     admin.from("emargements").select("seance_id, confirme_le").eq(apprenant ? "apprenant_id" : "formateur_id", a.id).is("annule_le", null),
     apprenant ? admin.from("progression").select("lecon_id, termine_le, temps_secondes, score").eq("apprenant_id", a.id) : Promise.resolve({ data: [] as { lecon_id: string; termine_le: string | null; temps_secondes: number; score: number | null }[] }),
+    admin.from("elections_delegues").select("session_id, statut, resultat").neq("statut", "annulee").in("session_id", ids).order("created_at", { ascending: false }),
   ]);
   if (apprenant) {
     // relevé de connexion : une ligne par demi-heure suffit
@@ -40,9 +42,11 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
         const mesSeances = (seances ?? []).filter((x) => x.session_id === s.id && (apprenant || (x.formateur_id ?? s.formateur_id) === a.id)) as Seance[];
         const cours = (sc ?? []).filter((x) => x.session_id === s.id).map((x) => x.cours as unknown as C).filter((c) => c.publie);
         const documents = (docs ?? []).filter((d) => d.session_id === s.id);
+        const election = elections?.find((x) => x.session_id === s.id);
         return (
           <section key={s.id} className="panneau" style={{ display: "grid", gap: 16 }}>
             <div><h2>{s.intitule}</h2><p className="discret">{dateFr(s.date_debut)} au {dateFr(s.date_fin)} · {s.distanciel ? "à distance" : s.lieu ?? "lieu à confirmer"}</p></div>
+            {election && <p className={`message ${election.resultat ? "ok" : "alerte"}`}>{election.resultat ? phraseResultat(election.resultat as Resultat) : election.statut === "vote" ? "Le vote pour les délégués de votre classe est ouvert." : "Votre classe élit ses délégués."}{apprenant && <> <Link href={`/espace/${jeton}/delegues`}>{election.resultat ? "Voir" : election.statut === "vote" ? "Voter" : "Me présenter ou voir les dates"}</Link></>}</p>}
             {mesSeances.length > 0 && <div>
               <h3>{apprenant ? "Mes présences" : "Mes séances"}</h3>
               <table><tbody>{mesSeances.map((x) => {
