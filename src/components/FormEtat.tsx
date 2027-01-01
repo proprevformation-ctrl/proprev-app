@@ -13,7 +13,7 @@ export default function FormEtat({ action, bouton, version, principal, danger, c
 }) {
   const [etat, agir, attente] = useActionState(action, undefined);
   return (
-    <form className={className} {...(garder ? { onSubmit: (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => agir(f)); } } : { action: agir })}>
+    <form className={className} {...(garder ? { onSubmit: (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter); /* sans le bouton cliqué, « sans lancer » lancerait */ startTransition(() => agir(f)); } } : { action: agir })}>
       <div key={version} style={{ display: "contents" }}>{children}</div>
       <div className="plein" style={{ display: "grid", gap: 8 }}>
         {etat?.message && <p className="message ok" role="status">{etat.message}</p>}
