@@ -33,6 +33,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
 | Assistant | Le personnel pose une question : passages du dossier Drive, de la boîte à outils et de la veille montrés aussitôt, puis réponse rédigée par Claude, citations contrôlées, renvoi à la direction en cas de doute |
+| Registres et délais | Absences et ruptures, difficultés, réclamations, signalements confidentiels et médiations : étapes datées, alertes avant le retard, formulaires en ligne avec QR code, registres PDF prêts pour l'audit |
 | Bilan annuel (BPF) | Prépare les cadres C à G du Cerfa 10443 à partir des factures et dossiers, contrôle la cohérence, exporte en Excel et fige les chiffres au dépôt |
 | Boîte à outils | 23 démarches (financements, NDA, Qualiopi, EDOF, RS/RNCP, BPJEPS…) : pièces, délais, sources ; un clic crée le dossier et ses tâches datées |
 | Veille réglementaire | Changements récents et action à faire, tenus dans `src/data/veille.json` |
@@ -73,6 +74,7 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 14. Dossiers automatiques : exécuter `supabase/migrations/0100_suites.sql` avant de déployer le code qui l'utilise. Remplir une fois les référents (Documents Qualiopi > Réglages), l'IBAN, la forme juridique et le médiateur de la consommation (fiche de l'organisme), et ranger le règlement intérieur dans Archives.
 15. Réponses des financeurs : exécuter `supabase/migrations/0110_messages_financeurs.sql` avant de déployer le code qui l'utilise. La lecture se sert de la même boîte Gmail et du même mot de passe d'application que l'envoi.
 16. Présence confirmée par le formateur : exécuter `supabase/migrations/0130_presence_confirmee.sql` avant de déployer le code qui l'utilise.
+17. Registres et délais : exécuter `supabase/migrations/0150_registres.sql` avant de déployer le code qui l'utilise. Puis, dans Registres et délais > Réglages : choisir les responsables (les formulaires de signalement et de médiation restent fermés tant que personne n'est choisi) et lancer le suivi des absences session par session.
 
 ## LinkedIn, Facebook et vivier
 

@@ -96,6 +96,14 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - La facture part seule seulement si le dossier est réglé ainsi et qu'aucune vérification n'est demandée. Numéro et PDF sont créés ensemble (`src/lib/pdc/facturer.ts`).
 - PostgREST réapplique les filtres `.or()` aux lignes modifiées : sur un `update`, un `.or()` qui porte sur une colonne modifiée ne renvoie rien. Utiliser `.eq()` ou `.is()`.
 
+## Registres et délais
+
+- `src/data/registres.ts` dit quelles étapes, quels champs et quels délais, repris des procédures de la direction ; `src/lib/registres/regles.ts` calcule (fonctions pures) ; `moteur.ts` écrit et envoie. Ne pas renommer une clé en service.
+- Signalements et médiations : seule la base décide qui lit (`acces_registre`). Toujours lire avec `supabaseServeur()` dans le Cockpit. Rien de ces fiches dans `journal`, `taches`, un mail ou un message d'erreur : ni nom, ni faits. La personne mise en cause ne doit pas apprendre que la fiche existe (compteurs, références, registre sans nom compris).
+- Une étape faite est figée par la base, avec l'heure du serveur et le nom de la personne connectée. On corrige par une mention.
+- Absences : rien ne part sans `sessions.absences_depuis`. Seule une demi-journée clôturée par le formateur est lue ; une signature non confirmée attend l'avis d'une personne. L'employeur reçoit la date, jamais le motif. Ce module ne modifie jamais l'émargement.
+- Pages publiques : `/parler` (formulaires), `/suivi/<jeton>` (réponse de la personne), `/espace/<jeton>/signaler` (formateur).
+
 ## Réponses des financeurs
 
 - Adresses d'envoi et liaisons possibles dans `src/data/financeurs.ts`, lecture des mails dans `src/lib/financeurs/lecture.ts` (fonctions pures), boîte Gmail en lecture seule dans `boite.ts`, rangement dans `passage.ts`.

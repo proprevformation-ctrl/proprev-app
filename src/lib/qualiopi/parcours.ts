@@ -11,7 +11,7 @@ import { infosSession, nomApprenant, organismeDe, reglages, type SessionQ } from
 export type Personne = { nom: string | null; email: string | null };
 
 /** Interlocuteur connu de l'entreprise : maître d'apprentissage saisi pour la fiche navette, sinon maître d'apprentissage du contrat, sinon un contact de la fiche. */
-async function contactEntreprise(sb: SupabaseClient, apprenantId: string | null, entrepriseId: string | null, session: SessionQ | null): Promise<Personne> {
+export async function contactEntreprise(sb: SupabaseClient, apprenantId: string | null, entrepriseId: string | null, session: SessionQ | null = null): Promise<Personne> {
   const choisi = apprenantId ? session?.mails.navette?.tuteurs[apprenantId] : undefined;
   if (choisi?.email) return choisi;
   if (apprenantId) {
