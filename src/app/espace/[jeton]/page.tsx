@@ -83,6 +83,7 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
           </section>
         );
       })}
+      <p className="barre">{!apprenant && <Link className="bouton" href={`/espace/${jeton}/signaler`}>Signaler une difficulté</Link>}<Link className="bouton" href="/parler">À qui parler ?</Link></p>
       <p className="discret">Besoin d&apos;aide, technique ou sur le contenu ? Écrivez à <a href="mailto:proprevformation@gmail.com">proprevformation@gmail.com</a>. Vos présences et votre activité en ligne sont enregistrées pour prouver votre formation au financeur. Ce lien vous est personnel : ne le partagez pas.</p>
     </>
   );

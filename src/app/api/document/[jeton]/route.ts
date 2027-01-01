@@ -1,14 +1,10 @@
 import { lireParJeton } from "@/app/document/[jeton]/lire";
+import { typeReel } from "@/lib/fichiers";
 import { estChamp } from "@/lib/qualiopi/contenu";
 import { empreinte } from "@/lib/signature";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const refus = (erreur: string, status = 400) => Response.json({ erreur }, { status });
-/** Le type est lu dans le fichier lui-même, pas dans son nom. */
-function typeReel(o: Uint8Array) {
-  const t = Buffer.from(o.slice(0, 8)).toString("latin1");
-  return t.startsWith("%PDF-") ? ["application/pdf", "pdf"] : t.startsWith("\x89PNG") ? ["image/png", "png"] : t.startsWith("\xff\xd8\xff") ? ["image/jpeg", "jpg"] : null;
-}
 
 /** Reçoit une pièce jointe d'un document à remplir (une par champ : la nouvelle remplace l'ancienne). */
 export async function POST(request: Request, ctx: RouteContext<"/api/document/[jeton]">) {
