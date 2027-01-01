@@ -3,6 +3,8 @@
  * Une seule description sert au formulaire en ligne, au PDF, aux contrôles et au classement.
  * Aucun nom de personne ici : ils viennent des réglages, de la session et des fiches ({variables} remplies dans src/lib/qualiopi/contenu.ts).
  */
+import { MODELES_TESTS } from "./tests";
+
 export type Role = "apprenant" | "representant" | "entreprise" | "formateur" | "financeur" | "proprev";
 export type Champ = {
   k: string; l: string; type?: "long" | "date" | "nombre" | "email" | "choix" | "cases" | "fichier"; options?: string[]; requis?: boolean; aide?: string;
@@ -173,6 +175,7 @@ export const MODELES: Record<string, Modele> = {
       { titre: "À savoir", blocs: [{ ul: ["Difficulté, violence, harcèlement ou discrimination : prévenez {ref_peda}. Votre signalement est traité sans délai et en confidentialité.", "Réclamation : par écrit à {contact_email}."] }, { p: "Je reconnais avoir reçu les documents cochés et avoir pu poser mes questions." }] },
     ],
   },
+  ...MODELES_TESTS,
   // ---------- Pendant la formation ----------
   positionnement: {
     nom: "Positionnement sur les blocs de compétences", indicateurs: [8, 10], famille: "Pendant la formation", quand: "Le premier jour", pour: "apprenant", signent: ["apprenant", "proprev"], minutes: 20, parcours: { base: "debut", jours: 0 },

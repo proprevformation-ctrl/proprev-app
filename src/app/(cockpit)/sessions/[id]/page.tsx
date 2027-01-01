@@ -89,6 +89,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
             {lesSeances.some((x) => x.cloturee_le) && <button className="bouton" formAction={`/sessions/${id}/feuille-signee`} title="Une feuille par jour, pour les demi-journées clôturées">Télécharger les feuilles signées</button>}
           </form>
           {ecrire && <Link className="bouton" href={`/sessions/${id}/mails`}>Mails aux candidats</Link>}
+          {ecrire && <Link className="bouton" href={`/sessions/${id}/delegues`}>Délégués de classe</Link>}
           {lecons.length > 0 && <a className="bouton" href={`/sessions/${id}/releve`} target="_blank">Relevé en ligne (PDF)</a>}
         </div>}
       </div>

@@ -67,6 +67,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Ne pas renommer la clé (`k`, `grille`, `lignes`) d'un champ en service : les réponses déjà reçues y sont attachées.
 - Un document archivé est figé par la base. Pour le corriger : le retirer avec un motif et en refaire un, ou une « mention complémentaire ».
 - Tout mail d'un document passe par `envoyerEtTracer` : c'est la preuve d'envoi.
+- Tests de positionnement en ligne : questions et bonnes réponses dans `src/data/tests.ts` (jamais dans un composant client), écran `/qualiopi/tests`. Le résultat est un simple compte, sans IA ; il sert à adapter la formation, jamais à refuser ou classer. La date de réponse est toujours la vraie, même si la formation a commencé. Ne pas renuméroter les questions d'un test en service.
 
 ## Mails aux candidats
 
@@ -88,6 +89,14 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - La facture part seule seulement si le dossier est réglé ainsi et qu'aucune vérification n'est demandée. Numéro et PDF sont créés ensemble (`src/lib/pdc/facturer.ts`).
 - PostgREST réapplique les filtres `.or()` aux lignes modifiées : sur un `update`, un `.or()` qui porte sur une colonne modifiée ne renvoie rien. Utiliser `.eq()` ou `.is()`.
 
+## Registres et délais
+
+- `src/data/registres.ts` dit quelles étapes, quels champs et quels délais, repris des procédures de la direction ; `src/lib/registres/regles.ts` calcule (fonctions pures) ; `moteur.ts` écrit et envoie. Ne pas renommer une clé en service.
+- Signalements et médiations : seule la base décide qui lit (`acces_registre`). Toujours lire avec `supabaseServeur()` dans le Cockpit. Rien de ces fiches dans `journal`, `taches`, un mail ou un message d'erreur : ni nom, ni faits. La personne mise en cause ne doit pas apprendre que la fiche existe (compteurs, références, registre sans nom compris).
+- Une étape faite est figée par la base, avec l'heure du serveur et le nom de la personne connectée. On corrige par une mention.
+- Absences : rien ne part sans `sessions.absences_depuis`. Seule une demi-journée clôturée par le formateur est lue ; une signature non confirmée attend l'avis d'une personne. L'employeur reçoit la date, jamais le motif. Ce module ne modifie jamais l'émargement.
+- Pages publiques : `/parler` (formulaires), `/suivi/<jeton>` (réponse de la personne), `/espace/<jeton>/signaler` (formateur).
+
 ## Réponses des financeurs
 
 - Adresses d'envoi et liaisons possibles dans `src/data/financeurs.ts`, lecture des mails dans `src/lib/financeurs/lecture.ts` (fonctions pures), boîte Gmail en lecture seule dans `boite.ts`, rangement dans `passage.ts`.
@@ -100,3 +109,10 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Même site, installable depuis le navigateur (`src/app/manifest.ts`, `src/components/Installation.tsx`) et par le Play Store (`android/`, voir son README). Icônes tirées de `public/icones/embleme.svg`, redessiné d'après le logo PROPREV.
 - `public/sw.js` ne garde que la page « pas d'Internet ». Ne jamais y mettre en cache une page ou une donnée du Cockpit.
 - Tout nouvel écran se vérifie aussi à 390 px de large : la page ne doit pas déborder, seuls les tableaux défilent de côté.
+
+## Délégués de classe
+
+- Écran `/sessions/[id]/delegues`, vote de l'élève dans `/espace/[jeton]/delegues`. Règles et messages dans `src/data/delegues.ts`, calculs dans `src/lib/delegues.ts` (fonctions pures), urne, mails et procès-verbal dans `deleguesServeur.ts`.
+- Code du travail, R.6352-9 à R.6352-14 : obligatoire au-delà de 500 heures, pendant les cours, entre la 20e et la 40e heure. En retard, on vote quand même : le procès-verbal donne la vraie date et le motif. Ne jamais antidater.
+- Secret : le bulletin est chiffré dans l'appareil de l'élève ; l'urne ne garde ni nom, ni heure, ni ordre ; il faut deux codes pour compter. Ne jamais journaliser un bulletin ni un code, ni lire `urne` ou `cle_privee` ailleurs que dans le dépouillement.
+- Aucun mail ne part seul : une personne clique, un mail de chaque sorte par élève.
