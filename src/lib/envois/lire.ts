@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { mailPieces, type Apprenant, type Mail } from "../agents/regles";
+import { mailPieces, piecesADemander, type Apprenant, type Mail } from "../agents/regles";
 import { supabaseServeur } from "../supabase/server";
 import type { Lot } from "./preparer";
 
@@ -30,7 +30,9 @@ export async function lireEnvois(sb: SupabaseClient): Promise<Envoi[]> {
     if (!p || e.type !== "mail") return [e];
     const f = fiches.get(p);
     if (!f?.email || !["Rien reçu", "À compléter"].includes(f.etat_dossier) || relances.has(p)) return [];
-    return [e.redige_par === "regles" ? { ...e, contenu: mailPieces(f) } : e];
+    const { pieces, note } = piecesADemander(f.pieces_manquantes);
+    if (!pieces.length) return []; // rien de précis à demander : pas de mail vague
+    return [{ ...e, contenu: mailPieces(f), pourquoi: note ? `${e.pourquoi} Sur sa fiche, à lire avant d'envoyer : « ${f.pieces_manquantes!.trim()} »` : e.pourquoi }];
   });
 }
 
