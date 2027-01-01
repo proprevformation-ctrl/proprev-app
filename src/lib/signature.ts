@@ -67,7 +67,7 @@ export async function apposerSignature(pdf: Uint8Array, signaturePng: Uint8Array
   ligne("Empreinte SHA-256 du document présenté au signataire :");
   ligne(p.empreinteOriginale);
   y -= 10;
-  ligne("Le signataire a ouvert le document par un lien personnel envoyé à son adresse e-mail,");
+  ligne("Le signataire a ouvert le document par son lien personnel (e-mail, espace personnel, ou sur place),");
   ligne("a coché « J'ai lu le document et je l'accepte », puis a tracé sa signature.");
   ligne("Signature électronique simple au sens du règlement (UE) n° 910/2014 (eIDAS), article 25.");
   ligne("Émis par le Cockpit Proprev Formation.");

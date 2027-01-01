@@ -74,6 +74,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Ne pas renommer la clé (`k`, `grille`, `lignes`) d'un champ en service : les réponses déjà reçues y sont attachées.
 - Un document archivé est figé par la base. Pour le corriger : le retirer avec un motif et en refaire un, ou une « mention complémentaire ».
 - Tout mail d'un document passe par `envoyerEtTracer` : c'est la preuve d'envoi.
+- Écran `/qualiopi/signatures` (« Qui signe quoi ») : la liste vient des modèles (`signent`, `membres`, `quiSigne`) ; les documents signés dans un autre écran ou sur un portail sont dans `src/data/signatures.ts`. Un nouveau document à signer s'ajoute dans les modèles, ou passe par « Faire signer un PDF » (`creerLibre`).
+- Chacun signe pour lui-même, à la vraie date. Le visa du mois (`viserFeuille`) reprend la feuille d'émargement sans toucher aux dates, seulement quand le mois est fini et toutes ses demi-journées clôturées.
+- L'espace personnel ne montre un document à signer que si le nom et l'adresse sont ceux de la personne (`aSigner.ts`) : une boîte mail peut servir à plusieurs.
 - Tests de positionnement en ligne : questions et bonnes réponses dans `src/data/tests.ts` (jamais dans un composant client), écran `/qualiopi/tests`. Le résultat est un simple compte, sans IA ; il sert à adapter la formation, jamais à refuser ou classer. La date de réponse est toujours la vraie, même si la formation a commencé. Ne pas renuméroter les questions d'un test en service.
 
 ## Mails aux candidats

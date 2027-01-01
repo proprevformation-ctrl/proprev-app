@@ -6,6 +6,7 @@ import { duree, TYPES_LECON } from "@/lib/cours";
 import { phraseResultat, type Resultat } from "@/lib/delegues";
 import { adresseIp, etatSeance, horaire, LIBELLES_ETAT, nomComplet, type Seance } from "@/lib/emargement";
 import { sessionsDe } from "@/lib/espace";
+import { aFaireEnLigne } from "@/lib/qualiopi/aSigner";
 import { dateFr } from "@/lib/format";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -30,6 +31,7 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
     const { data: recente } = await admin.from("connexions_espace").select("id").eq("apprenant_id", a.id).gt("quand", new Date(new Date().getTime() - 30 * 60_000).toISOString()).limit(1);
     if (!recente?.length) await admin.from("connexions_espace").insert({ apprenant_id: a.id, ip: adresseIp(await headers()) });
   }
+  const aFaire = await aFaireEnLigne(admin, a);
   const signe = new Map((signes ?? []).map((x) => [x.seance_id, Boolean(x.confirme_le)]));
   const fait = new Map((prog ?? []).map((p) => [p.lecon_id, p]));
   type C = { id: string; titre: string; description: string | null; publie: boolean; lecons: { id: string; titre: string; type: string; ordre: number; duree_minutes: number }[] };
@@ -37,6 +39,7 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
   return (
     <>
       <div><div className="surtitre">Proprev Formation · {apprenant ? "espace apprenant" : "espace formateur"}</div><h1>Bonjour {nomComplet(a)}</h1></div>
+      {aFaire.length > 0 && <section className="panneau"><h2>À faire ({aFaire.length})</h2><table><tbody>{aFaire.map((x) => <tr key={x.href}><td>{x.titre}</td><td><Link className="bouton principal" href={x.href}>{x.signer ? "Lire et signer" : "Remplir"}</Link></td></tr>)}</tbody></table></section>}
       {!sessions?.length && <p className="message alerte">Vous n&apos;êtes inscrit à aucune session pour le moment.</p>}
       {(sessions ?? []).map((s) => {
         const mesSeances = (seances ?? []).filter((x) => x.session_id === s.id && (apprenant || (x.formateur_id ?? s.formateur_id) === a.id)) as Seance[];
