@@ -5,6 +5,9 @@ import { aujourdhuiParis } from "@/lib/dates";
 import { journaliser } from "@/lib/journal";
 import { nomFichier } from "@/lib/qualiopi/contenu";
 import { pdfPreuve } from "@/lib/qualiopi/pdf";
+import { REGISTRES, type Registre } from "@/data/registres";
+import { lireFiche, type Envoi } from "@/lib/registres/moteur";
+import { pdfFiche, pdfRegistre } from "@/lib/registres/pdf";
 import { dossiersAvecPreuves, preuvesDossier } from "@/lib/suite/preuves";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServeur } from "@/lib/supabase/server";
@@ -32,7 +35,10 @@ export async function GET(request: Request) {
   }
   const formations = await dossiersAvecPreuves(sb, session, ind).catch(() => null);
   if (!formations) return refus("Le dossier n'a pas pu être préparé.", 500);
-  if (!docs.length && !formations.length) return refus("Aucun document archivé pour ce choix.", 404);
+  // registres : lus avec les droits de la personne connectée, sans nom pour les signalements et les médiations
+  const registres: [Registre, Uint8Array][] = [];
+  try { for (const r of Object.keys(REGISTRES) as Registre[]) if (!ind || REGISTRES[r].indicateurs.includes(ind)) { const o = await pdfRegistre(sb, r, { session }); if (o) registres.push([r, o]); } } catch (e) { console.error("Dossier d'audit, registres :", (e as Error).message); return refus("Le dossier n'a pas pu être préparé.", 500); }
+  if (!docs.length && !formations.length && !registres.length) return refus("Aucun document archivé pour ce choix.", 404);
   await journaliser(sb, m.id, "document qualiopi", null, "dossier d'audit téléchargé", { nombre: docs.length, formations: formations.length, session, indicateur: ind || null });
   const admin = supabaseAdmin(), stockage = admin.storage.from("documents"), pris = new Set<string>();
   const libre = (dossier: string, nom: string, ext: string) => { let c = `${dossier}/${nom}.${ext}`; for (let i = 2; pris.has(c.toLowerCase()); i++) c = `${dossier}/${nom} (${i}).${ext}`; pris.add(c.toLowerCase()); return c; };
@@ -50,6 +56,18 @@ export async function GET(request: Request) {
     for (const id of formations!) {
       const preuves = await preuvesDossier(admin, id, absents).catch((e: Error) => { console.error("Dossier d'audit :", e.message); absents.push(`Dossier de formation ${id}`); return []; });
       for (const p of preuves) for (const n of p.indicateurs) if (!ind || n === ind) yield [libre(rangement(n), nomFichier(p.nom, 140), "pdf"), p.octets];
+    }
+    for (const [r, o] of registres) for (const n of REGISTRES[r].indicateurs) if (!ind || n === ind) yield [libre(rangement(n), `Registre ${REGISTRES[r].nom}`, "pdf"), o];
+    // accusés, réponses et suites : une fiche par réclamation, difficulté ou aléa
+    if (!ind || ind === 31) {
+      let q = sb.from("fiches_registre").select("id").in("registre", ["reclamation", "difficulte"]);
+      if (session) q = q.eq("session_id", session);
+      const { data: fiches, error } = await q.order("reference").limit(1000);
+      if (error) absents.push("Fiches de réclamation et de difficulté");
+      for (const { id } of fiches ?? []) {
+        const [f, { data: envois }, { data: pieces }] = await Promise.all([lireFiche(sb, id), sb.from("envois_registre").select("*").eq("fiche_id", id).order("quand"), sb.from("pieces_registre").select("nom, created_at").eq("fiche_id", id)]);
+        if (f) yield [libre(rangement(31), f.reference, "pdf"), await pdfFiche(f, (envois ?? []) as Envoi[], pieces ?? [])];
+      }
     }
     if (absents.length) yield ["A LIRE - fichiers introuvables.txt", new TextEncoder().encode(`Ces fichiers n'ont pas pu être lus :\n${absents.join("\n")}\n`)];
   }
