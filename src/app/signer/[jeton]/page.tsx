@@ -4,8 +4,8 @@ import PadSignature from "./PadSignature";
 
 export const metadata = { title: "Signature d'un document · Proprev Formation" };
 
-export default async function Signer({ params }: PageProps<"/signer/[jeton]">) {
-  const { jeton } = await params;
+export default async function Signer({ params, searchParams }: PageProps<"/signer/[jeton]">) {
+  const { jeton } = await params, equipe = (await searchParams).retour === "1";
   const admin = supabaseAdmin();
   const { data: s } = await admin.from("signatures").select("titre, signataire_nom, statut, expire_le, signe_le, fichier_original, groupe").eq("jeton", jeton).maybeSingle();
   let contenu: React.ReactNode;
@@ -21,7 +21,8 @@ export default async function Signer({ params }: PageProps<"/signer/[jeton]">) {
           <iframe src={u.signedUrl} title={s.titre} style={{ width: "100%", height: "70vh", border: "1px solid var(--line)", borderRadius: 8, background: "#fff" }} />
           <p><a href={u.signedUrl} target="_blank" rel="noopener">Ouvrir le document dans un nouvel onglet</a></p>
         </>}
-        <PadSignature jeton={jeton} plusieurs={!!s.groupe} />
+        <PadSignature jeton={jeton} plusieurs={!!s.groupe} equipe={equipe} />
+        <p className="discret">Une erreur dans le document ? Ne signez pas : écrivez à <a href="mailto:proprevformation@gmail.com">proprevformation@gmail.com</a>, nous le corrigeons et vous le renvoyons.</p>
       </>
     );
   }
