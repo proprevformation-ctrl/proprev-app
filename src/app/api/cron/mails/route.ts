@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { passageEnvois } from "@/lib/envois/passage";
 import { envoyerMail } from "@/lib/mail";
 import { passageCommunication } from "@/lib/communication/passage";
 import { relancerQuestionnaires } from "@/lib/alternance/dossier";
@@ -44,6 +45,9 @@ export async function GET(request: Request) {
       erreurs++;
     }
   }
+  // ce qui attend un clic, et l'alerte sur les téléphones (voir src/lib/envois)
+  await passageEnvois(sb).catch((e: Error) => console.error("Mails à envoyer :", e.message));
+
   // une erreur ici ne doit pas masquer le résultat des mails programmés
   const demandes = await demanderSignaturesDuMoment().catch((e: Error) => ({ erreur: e.message }));
   const questionnaires = await relancerQuestionnaires(sb).catch((e: Error) => ({ erreur: e.message }));

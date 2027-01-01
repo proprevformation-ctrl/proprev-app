@@ -33,7 +33,7 @@ export default async function EquipeIA({ searchParams }: PageProps<"/equipe-ia">
   const ecrit = branchee || relie;
   const pilote = m.role === "direction" || m.role === "gestion";
   let requete = sb.from("propositions_ia").select("id, agent, type, titre, pourquoi, contenu, priorite, redige_par, dossier_id, entreprise_id", { count: "exact" })
-    .eq("statut", "a_valider").order("priorite").order("created_at").limit(PAR_PAGE);
+    .eq("statut", "a_valider").neq("type", "envoi").order("priorite").order("created_at").limit(PAR_PAGE);
   if (code) requete = requete.eq("agent", code);
   const compter = (statut: string, type?: string) => {
     const r = sb.from("propositions_ia").select("id", { count: "exact" }).eq("statut", statut).gte("traite_le", ilYa30Jours).limit(1);

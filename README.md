@@ -11,6 +11,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | --- | --- |
 | Tableau de bord | Ce qui demande une action : dépôts urgents, tâches en retard, dossiers en attente, mails et signatures |
 | Équipe IA | Agents PDC et alternance, comptes OPCO, administratif, commercial, facturation, Qualiopi : ils préparent mails et tâches, une personne valide ; recherche d'entreprises dans l'annuaire officiel ; rédaction à la demande |
+| Mails à envoyer | Les mails du jour déjà écrits (pièces manquantes, relances, signatures, questionnaires d'une session) : un clic pour envoyer, alerte sur l'accueil et sur le téléphone |
 | Fiche de dépôt | Toutes les informations d'un dossier à recopier sur l'espace du financeur, avec ce qui manque |
 | Entreprises | Fiches clients, contacts avec consentement de prospection, dossiers et affaires liés |
 | Affaires | Pipeline commercial en colonnes, prochaine action datée, valeur pondérée |

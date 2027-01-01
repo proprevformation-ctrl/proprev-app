@@ -26,23 +26,32 @@ async function tout<T>(page: (de: number, a: number) => Lecture): Promise<T[]> {
 
 async function constater(sb: SupabaseClient): Promise<Record<string, regles.Constat[]>> {
   const jour = aujourdhuiParis();
-  const [dossiers, signatures, affaires, factures, acces] = await Promise.all([
+  const [dossiers, signatures, affaires, factures, acces, inscrits, qualiopi, suites] = await Promise.all([
     tout<regles.Dossier>((de, a) => sb.from("dossiers")
       .select("id, reference, numero_financeur, type, statut, financeur, date_depot, date_debut, date_fin, montant_demande, montant_accorde, entreprise_id, organisme_id, responsable, updated_at, entreprises(id, nom, siret, effectif, adresse, opco, compte_opco, idcc, contacts(email, desinscrit)), formations(intitule, duree_heures), factures(date_facture, montant_ht, statut), signatures(statut), dossier_apprenants(apprenants(id, nom, prenom, email, etat_dossier, pieces_manquantes))")
       .not("statut", "in", "(annule,refuse)").order("id").range(de, a)),
-    tout<regles.Signature & { jeton: string }>((de, a) => sb.from("signatures")
-      .select("id, titre, signataire_nom, signataire_email, created_at, expire_le, dossier_id, jeton").eq("statut", "en_attente").order("id").range(de, a)),
+    tout<regles.Signature & { jeton: string; groupe: string | null }>((de, a) => sb.from("signatures")
+      .select("id, titre, signataire_nom, signataire_email, created_at, expire_le, dossier_id, jeton, groupe").eq("statut", "en_attente").order("id").range(de, a)),
     tout<regles.Affaire>((de, a) => sb.from("affaires")
       .select("id, titre, etape, prochaine_action, prochaine_date, updated_at, responsable, entreprise_id, entreprises(nom, activite, contacts(email, consentement_prospection, desinscrit))")
       .not("etape", "in", "(gagnee,perdue)").order("id").range(de, a)),
     tout<regles.Facture>((de, a) => sb.from("factures")
       .select("id, numero, date_facture, payeur, dossier_id, dossiers(responsable)").eq("statut", "emise").order("id").range(de, a)),
     tout<regles.AccesOpco>((de, a) => sb.from("acces_opco").select("opco, statut, modifie_le").order("opco").range(de, a)),
+    tout<{ sessions: { intitule: string; date_debut: string | null; mails: { actif?: boolean; pieces?: boolean } }; apprenants: regles.Apprenant }>((de, a) => sb.from("session_apprenants")
+      .select("session_id, sessions!inner(intitule, date_debut, date_fin, mails), apprenants!inner(id, nom, prenom, email, etat_dossier, pieces_manquantes)")
+      .or(`date_fin.is.null,date_fin.gte.${jour}`, { referencedTable: "sessions" }).order("session_id").order("apprenant_id").range(de, a)),
+    tout<{ groupe: string }>((de, a) => sb.from("documents_qualiopi").select("groupe").eq("statut", "en_signature").not("groupe", "is", null).order("id").range(de, a)),
+    tout<{ dossier_id: string }>((de, a) => sb.from("suites").select("dossier_id").eq("actif", true).is("terminee_le", null).order("dossier_id").range(de, a)),
   ]);
+  // ces signatures sont déjà rappelées toutes seules : les proposer ferait écrire deux fois
+  const groupes = new Set(qualiopi.map((d) => d.groupe)), suivis = new Set(suites.map((s) => s.dossier_id));
+  const aRappeler = signatures.filter((s) => !(s.groupe && (groupes.has(s.groupe) || (s.dossier_id && suivis.has(s.dossier_id)))));
   return {
     financement: regles.financement(dossiers, jour),
     opco: regles.comptesOpco(dossiers, acces, jour),
-    administratif: regles.administratif(dossiers, signatures.map((s) => ({ ...s, lien: lienSignature(s.jeton) })), jour),
+    administratif: regles.administratif(dossiers, aRappeler.map((s) => ({ ...s, lien: lienSignature(s.jeton) })), jour,
+      inscrits.map((i) => ({ session: i.sessions.intitule, date_debut: i.sessions.date_debut, automatique: !!i.sessions.mails.actif && !!i.sessions.mails.pieces, apprenant: i.apprenants }))),
     commercial: regles.commercial(affaires, jour),
     facturation: regles.facturation(dossiers, factures, jour),
     qualite: regles.qualite(dossiers, jour),

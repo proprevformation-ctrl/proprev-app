@@ -2,13 +2,16 @@ import Image from "next/image";
 import { Preparation } from "@/components/Installation";
 import Nav from "@/components/Nav";
 import { moi, peutEcrire } from "@/lib/auth";
+import { mesEnvois } from "@/lib/envois/lire";
 import { ROLES } from "@/lib/format";
 import { deconnexion } from "../connexion/actions";
 
 export default async function CockpitLayout({ children }: LayoutProps<"/">) {
   const m = await moi();
+  const envois = m.role === "formateur" ? 0 : (await mesEnvois()).length;
   const liens = [
     { href: "/", label: "Tableau de bord" },
+    ...(m.role !== "formateur" ? [{ href: "/a-envoyer", label: "Mails à envoyer", nombre: envois }] : []),
     ...(m.role !== "formateur" ? [{ href: "/equipe-ia", label: "Équipe IA" }] : []),
     { groupe: "Clients" },
     { href: "/entreprises", label: "Entreprises" },

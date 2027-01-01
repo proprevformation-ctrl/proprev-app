@@ -3,6 +3,7 @@ import { SEUIL_HEURES, VOTE_AVANT } from "@/data/delegues";
 import { moi, peutEcrire } from "@/lib/auth";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { dateFr, dateHeureFr, joursAvant, STATUTS_DOSSIER } from "@/lib/format";
+import AlerteEnvois from "@/components/AlerteEnvois";
 
 export default async function TableauDeBord() {
   const m = await moi();
@@ -16,7 +17,7 @@ export default async function TableauDeBord() {
     sb.from("affaires").select("id, etape, prochaine_date").not("etape", "in", "(gagnee,perdue)"),
     sb.from("publications").select("id", { count: "exact", head: true }).in("statut", ["brouillon", "erreur"]),
     sb.from("candidatures").select("id", { count: "exact", head: true }).eq("statut", "nouveau"),
-    sb.from("propositions_ia").select("id", { count: "exact" }).eq("statut", "a_valider").limit(1),
+    sb.from("propositions_ia").select("id", { count: "exact" }).eq("statut", "a_valider").not("type", "in", "(mail,envoi)").limit(1),
     sb.from("documents_qualiopi").select("id", { count: "exact", head: true }).in("statut", ["a_traiter", "brouillon"]),
     sb.from("suites").select("dossier_id", { count: "exact", head: true }).eq("actif", true).is("terminee_le", null),
     sb.from("messages_financeurs").select("id", { count: "exact", head: true }).eq("statut", "a_valider"), // vide pour les autres rôles
@@ -44,6 +45,7 @@ export default async function TableauDeBord() {
         </div>
         <p>Ce qui demande une action aujourd&apos;hui.</p>
       </div>
+      <AlerteEnvois />
       <div className="kpis">
         {!!propositions.count && <Link className="kpi warn" href="/equipe-ia"><b>{propositions.count}</b><span>propositions de l&apos;équipe IA à valider</span></Link>}
         <Link className={"kpi " + (urgentsDepot ? "crit" : "ok")} href="/dossiers?statut=a_preparer"><b>{urgentsDepot}</b><span>dossiers à déposer, formation dans moins de 15 jours</span></Link>
