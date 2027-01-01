@@ -87,6 +87,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
             <button className="bouton principal" title="Sans dates : toute la session">Feuille d&apos;émargement (à imprimer ou archiver)</button>
           </form>
           {ecrire && <Link className="bouton" href={`/sessions/${id}/mails`}>Mails aux candidats</Link>}
+          {ecrire && <Link className="bouton" href={`/sessions/${id}/navette`}>Fiche navette</Link>}
           {ecrire && <Link className="bouton" href={`/sessions/${id}/delegues`}>Délégués de classe</Link>}
           {lecons.length > 0 && <a className="bouton" href={`/sessions/${id}/releve`} target="_blank">Relevé en ligne (PDF)</a>}
         </div>}

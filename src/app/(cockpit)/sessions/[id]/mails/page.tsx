@@ -33,7 +33,7 @@ export default async function MailsCandidats({ params }: PageProps<"/sessions/[i
     lireCandidats(sb, s), sb.from("documents_qualiopi").select("id, titre").is("modele", null).eq("statut", "archive").overlaps("indicateurs", [9, 13, 15]).order("archive_le", { ascending: false }).limit(300), organismeDe(sb, s),
   ]);
   const m = s.mails, i = infosSession(s), blocs = lireBlocs(i.blocs, i.rncp), jour = aujourdhuiParis(), avant = !!s.date_debut && s.date_debut > jour, infos = reglages(organisme).infos;
-  const types = [...new Set(candidats.map((c) => c.type))] as TypeContrat[], jamais = !Object.keys(m).length;
+  const types = [...new Set(candidats.map((c) => c.type))] as TypeContrat[], jamais = !Object.keys(m).some((k) => k !== "navette");
   // proposés d'après leur titre tant que rien n'est enregistré
   const choisi = (k: SorteJoint) => m.joints?.[k] ?? (jamais ? archives?.find((a) => SORTES[k].reconnait(a.titre))?.id : undefined) ?? "";
   const sortes = Object.entries(SORTES).filter(([, x]) => x.pour.some((t) => t === "autre" || types.includes(t)));

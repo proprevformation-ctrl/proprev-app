@@ -5,12 +5,13 @@ import { LIBRE, MODELES, REGLAGES_ORGANISME, REGLAGES_SESSION, nomRole, type Rol
 import { sectionResultat, TESTS_FORMATION } from "@/data/tests";
 import { lireCfa, type Organisme } from "../alternance/dossier";
 import { ouvrirCircuit, rappelerSignatures } from "../circuit";
-import { aujourdhuiParis } from "../dates";
+import { ajouterJours, aujourdhuiParis } from "../dates";
 import { maintenantParis } from "../emargement";
 import { dateFr, dateHeureFr } from "../format";
 import type { PieceJointe } from "../mail";
 import { archiver, archiverSigne, envoyerEtTracer, lirePieces } from "./archive";
 import type { ReglagesMails } from "./calendrier";
+import { aSignaler, moisFr, texteLiaison, texteNavette } from "./navette";
 import { developper, emailValide, lireBlocs, nomFichier, remplissent, type Reponses, type Variables } from "./contenu";
 import { ajouterPageSignatures, pdfDocument } from "./pdf";
 
@@ -20,7 +21,7 @@ type Formateur = { id: string; nom: string; email: string | null; siret: string 
 type OrganismeQ = Organisme & { qualiopi_infos: Donnees };
 export type SessionQ = { id: string; intitule: string; date_debut: string | null; date_fin: string | null; lieu: string | null; distanciel: boolean; qualiopi_infos: Donnees; mails: ReglagesMails; examen_alerte: string | null; formations: { intitule: string; duree_heures: number | null; code_certification: string | null; objectifs: string | null; programme: string | null } | null; organismes: OrganismeQ | null; formateurs: Formateur | null };
 export type DocumentQ = {
-  id: string; modele: string | null; titre: string; indicateurs: number[]; bloc: number | null; joints: string[]; donnees: { stagiaires?: { id: string; nom: string }[]; suite?: string; inscription?: boolean }; statut: string; envoyer_le: string | null; erreur: string | null; groupe: string | null; fichier: string | null; empreinte: string | null;
+  id: string; modele: string | null; titre: string; indicateurs: number[]; bloc: number | null; joints: string[]; donnees: { stagiaires?: { id: string; nom: string }[]; suite?: string; inscription?: boolean; navette?: string; periode?: string }; statut: string; envoyer_le: string | null; erreur: string | null; groupe: string | null; fichier: string | null; empreinte: string | null;
   archive_le: string | null; expire_le: string | null; motif: string | null; created_by: string | null; created_at: string; updated_at: string; session_id: string | null;
   sessions: SessionQ | null; apprenants: { id: string; nom: string; prenom: string | null; email: string | null; entreprises: Entreprise | null } | null; formateurs: Formateur | null; entreprises: Entreprise | null;
   participants_qualiopi: Participant[]; pieces_qualiopi: { id: string; role: string; cle: string; nom: string; fichier: string; type: string }[];
@@ -72,11 +73,17 @@ export async function contenu(sb: SupabaseClient, d: DocumentQ) {
     examen_date: s?.mails.examen_date ? dateFr(s.mails.examen_date) : "", examen_heure: s?.mails.examen_heure ?? "", examen_lieu: s?.mails.examen_lieu ?? "",
     examen: is.examen || [s?.mails.examen_date && dateFr(s.mails.examen_date), s?.mails.examen_lieu].filter(Boolean).join(", "),
     apprenant: d.apprenants ? nomApprenant(d.apprenants) : qui("apprenant"), entreprise: d.apprenants?.entreprises?.nom ?? d.entreprises?.nom ?? "Non renseignée", tuteur: qui("entreprise") || "Non renseigné",
-    formateur: f?.nom ?? qui("formateur"), formateur_siret: f?.siret ?? "", formateur_nda: f?.nda ?? "", bloc: d.bloc ? blocs[d.bloc - 1]?.titre ?? "" : "",
+    formateur: f?.nom ?? qui("formateur"), formateur_siret: f?.siret ?? "", formateur_nda: f?.nda ?? "", periode: d.donnees.periode ?? moisFr(d.created_at), bloc: d.bloc ? blocs[d.bloc - 1]?.titre ?? "" : "",
     organisme: cfa.denomination ?? "", organisme_adresse: adresse, siret: cfa.siret ?? "", nda: cfa.nda ?? "", signataire: infos.signataire_nom, tribunal: cfa.tribunal ?? "",
   };
   const pied = [cfa.denomination, cfa.siret && `SIRET ${cfa.siret}`, cfa.nda && `Déclaration d'activité n° ${cfa.nda}`, d.titre, d.indicateurs.length ? `Qualiopi, indicateur${d.indicateurs.length > 1 ? "s" : ""} ${d.indicateurs.join(", ")}` : "", `Réf. ${d.id.slice(0, 8)}`].filter(Boolean).join(" · ");
   const x = m ? developper(m, v, blocs, d.bloc, d.donnees.stagiaires?.map((x) => x.nom)) : { sections: [], manques: [] };
+  if (m?.siSignal) {
+    if (sansSuite(d)) x.sections = x.sections.filter((y) => y.role !== "proprev");
+    const recus = d.participants_qualiopi.filter((p) => p.role !== "proprev" && p.recu_le);
+    // seulement quand tout le monde a répondu : le formulaire de l'un ne montre rien de l'autre
+    if (recus.length && !attendus(d).length) x.sections.push({ titre: "Réponses reçues", blocs: [{ info: recus.map((p) => [p.nom ?? nomRole(p.role), `en ligne le ${dateHeureFr(p.recu_le)}, par le lien personnel envoyé à ${p.email ?? "une adresse non connue"}`]) }] });
+  }
   // test de positionnement rendu : date réelle de la réponse et résultat, avant la lecture par l'équipe
   const rendu = d.participants_qualiopi.find((p) => p.role === "apprenant" && p.recu_le), fin = rendu && sectionResultat(d.modele, { reponses: rendu.reponses, email: rendu.email, recu: dateHeureFr(rendu.recu_le) });
   if (fin) x.sections.splice(x.sections.findIndex((y) => y.role === "proprev"), 0, fin as typeof x.sections[number]);
@@ -100,9 +107,11 @@ export function attendus(d: DocumentQ) {
   const m = MODELES[d.modele ?? ""];
   return m ? d.participants_qualiopi.filter((p) => p.role !== "proprev" && remplissent(m).includes(p.role as Role) && !p.recu_le) : [];
 }
+/** Fiche navette sans difficulté : tout le monde a répondu, personne ne demande de suite, elle s'archive seule. */
+const sansSuite = (d: DocumentQ) => !!MODELES[d.modele ?? ""]?.siSignal && !attendus(d).length && !d.participants_qualiopi.some((p) => aSignaler(p.role, p.reponses).length);
 export function interneAFaire(d: DocumentQ) {
   const m = MODELES[d.modele ?? ""];
-  return !!m && remplissent(m).includes("proprev") && !d.participants_qualiopi.find((p) => p.role === "proprev")?.recu_le;
+  return !!m && !sansSuite(d) && remplissent(m).includes("proprev") && !d.participants_qualiopi.find((p) => p.role === "proprev")?.recu_le;
 }
 
 /** PDF du moment. Un document archivé se lit dans le stockage, pas ici. */
@@ -124,7 +133,9 @@ async function programmeDe(admin: SupabaseClient, d: DocumentQ): Promise<PieceJo
   if (!f || !data) throw new Error("Le programme manque : déposez-le dans Formations et programmes, puis relancez l'envoi.");
   return [{ nom: `${nomFichier(`Programme ${f.intitule}`)}.pdf`, contenu: Buffer.from(await data.arrayBuffer()), type: "application/pdf" }];
 }
-const RAISONS: [(d: DocumentQ) => boolean, string, (f: string) => string][] = [
+const RAISONS: [(d: DocumentQ) => boolean, string, (f: string, l: Envoi[]) => string][] = [
+  [(d) => d.modele === "navette", "Votre fiche navette", (_, l) => texteNavette(l[0].p.role, l[0].d.donnees.periode ?? moisFr(l[0].d.created_at), l.flatMap(({ d }) => (d.apprenants ? [nomApprenant(d.apprenants)] : [])))],
+  [(d) => d.modele === "bilan_bloc", "Votre fiche de liaison", (_, l) => texteLiaison(l[0].p.role, l[0].d.bloc, l.flatMap(({ d }) => (d.apprenants ? [nomApprenant(d.apprenants)] : [])))],
   [(d) => !!d.donnees.inscription, "Votre inscription : programme et documents", (f) => `Votre inscription${f.replace(" pour ", " à ")} se prépare. Vous trouverez en pièces jointes le programme et les documents à lire avant de vous engager. Le contrat ou la convention à signer arrive dans un autre mail.`],
   [(d) => d.modele === "candidature", "Votre candidature : documents à remplir", (f) => `Merci pour votre candidature${f.replace(" pour ", " à ")}. Lisez les documents joints, puis remplissez ce qui suit : nous vous recontactons ensuite pour un entretien.`],
   [(d) => Object.hasOwn(TESTS_FORMATION, d.modele ?? ""), "Votre test de positionnement", (f) => `Pour adapter la formation${f.replace(" pour la formation", "")} à votre niveau, pouvez-vous répondre, s'il vous plaît, à un petit test en ligne ? Ce n'est pas un examen. Vous pouvez le faire sur votre téléphone : rien à imprimer, rien à signer, rien à scanner. Merci d'avance.`],
@@ -133,7 +144,7 @@ export const mailRemplir = (admin: SupabaseClient, d: DocumentQ, p: Participant,
 /** Un seul mail pour tous les documents qu'une même personne doit remplir le même jour. */
 async function mailGroupe(admin: SupabaseClient, lot: Envoi[], relance: boolean) {
   const { d, p } = lot[0], m = MODELES[d.modele!], seul = lot.length === 1, formation = d.sessions ? infosSession(d.sessions).formation : "", pour = formation ? ` pour la formation « ${formation} »` : "";
-  const cas = relance ? undefined : RAISONS.find(([si]) => lot.some((x) => si(x.d))), raison = cas?.[2](pour), signe = lot.some((x) => MODELES[x.d.modele!].signent?.includes(x.p.role as Role));
+  const cas = relance ? undefined : RAISONS.find(([si]) => lot.some((x) => si(x.d))), raison = cas?.[2](pour, lot.filter((x) => cas[0](x.d))), signe = lot.some((x) => MODELES[x.d.modele!].signent?.includes(x.p.role as Role));
   const demande = seul ? `${relance ? "Nous n'avons pas encore reçu votre réponse pour" : "Merci de remplir"} le document « ${m.nom} »${pour && !raison ? `,${pour}` : ""}.\n\nOuvrez ce lien personnel${m.minutes ? ` (environ ${m.minutes} minutes)` : ""} :\n${lienDocument(p.jeton)}`
     : `${relance ? "Nous n'avons pas encore reçu vos réponses pour ces documents" : "Merci de remplir ces documents"}${raison ? "" : pour}. Chacun a son lien personnel :\n\n${lot.map((x) => `- ${x.d.titre}${MODELES[x.d.modele!].minutes ? ` (environ ${MODELES[x.d.modele!].minutes} minutes)` : ""}\n${lienDocument(x.p.jeton)}`).join("\n\n")}`;
   const un = seul ? "Vous pouvez enregistrer et revenir plus tard avec le même lien." : "Vous pouvez enregistrer et revenir plus tard avec les mêmes liens.";
@@ -161,6 +172,10 @@ export async function avancer(admin: SupabaseClient, id: string, o: { demande?: 
   const recoivent: string[] = MODELES[d.modele ?? ""]?.remise ?? [], destinataires = d.participants_qualiopi.filter((p) => recoivent.includes(p.role)), destinataire = destinataires[0];
   if (recoivent.length && !destinataires.some((p) => emailValide(p.email))) throw new Error(`Adresse e-mail à compléter : ${destinataire?.nom || "destinataire du document"}.`);
   const maj = (v: object) => admin.from("documents_qualiopi").update({ updated_at: new Date().toISOString(), ...v }).eq("id", id);
+
+  // une difficulté signalée n'attend pas la réponse de l'autre personne
+  const parle = o.present && MODELES[d.modele ?? ""]?.siSignal ? d.participants_qualiopi.find((p) => p.role === o.present) : null;
+  if (parle && aSignaler(parle.role, parle.reponses).length) await tacheUnique(admin, `Fiche navette, ${d.donnees.periode ?? moisFr(d.created_at)} : appeler ${parle.nom ?? nomRole(parle.role)}${parle.role === "entreprise" && d.apprenants ? ` au sujet de ${nomApprenant(d.apprenants)}` : ""}`, 7);
 
   const attente = attendus(d);
   if (attente.length) {
@@ -209,6 +224,15 @@ export async function avancer(admin: SupabaseClient, id: string, o: { demande?: 
     await maj({ statut: "a_traiter", groupe: null });
     throw e;
   }
+}
+/** Tâche pour l'équipe, créée une seule fois. Le titre ne dit jamais pourquoi : toute l'équipe voit les tâches. */
+export async function tacheUnique(admin: SupabaseClient, titre: string, jours: number) {
+  const { data, error } = await admin.from("taches").select("id").eq("titre", titre).limit(1);
+  if (error) throw new Error(error.message);
+  if (data.length) return false;
+  const { error: e } = await admin.from("taches").insert({ titre, echeance: ajouterJours(aujourdhuiParis(), jours), priorite: 1 });
+  if (e) throw new Error(e.message);
+  return true;
 }
 async function lireFichier(admin: SupabaseClient, chemin: string) {
   const { data } = await admin.storage.from("documents").download(chemin);

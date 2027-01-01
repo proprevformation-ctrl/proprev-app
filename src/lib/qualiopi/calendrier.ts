@@ -2,6 +2,7 @@ import { MODELES } from "@/data/qualiopi";
 import { MODELES_TESTS, testDeFormation } from "@/data/tests";
 import { ajouterJours } from "../dates";
 import { lireBlocs, lireObjectifs } from "./contenu";
+import type { ReglagesNavette } from "./navette";
 
 /**
  * Mails aux candidats d'une session, de la candidature à l'enquête à 6 mois. Fonctions pures.
@@ -13,6 +14,7 @@ export type ReglagesMails = {
   /** fichier des archives à joindre, par sorte de document */ joints?: Partial<Record<SorteJoint, string>>;
   examen_date?: string; examen_heure?: string; examen_lieu?: string;
   /** dernier jour de chaque bloc, dans l'ordre des blocs */ fins?: string[];
+  /** fiche navette de l'alternance, lancée à part (navette.ts) */ navette?: ReglagesNavette;
 };
 /** Type de parcours d'une personne : c'est son dossier qui le donne, personne ne le choisit. */
 export type TypeContrat = "apprentissage" | "pro" | "autre";

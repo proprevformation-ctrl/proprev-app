@@ -12,7 +12,7 @@ import { COLONNES_SESSION, infosSession, nomApprenant, organismeDe, reglages, ty
 /** Un questionnaire de fin de bloc en retard part encore pendant deux semaines. */
 const RATTRAPAGE_BLOC = 14, PIECES_MAX = 4, PIECES_JOURS = 7;
 
-type DocC = { id: string; modele: string | null; bloc: number | null; apprenant_id: string | null; statut: string; envoyer_le: string | null; joints: string[]; archive_le: string | null; erreur: string | null; motif: string | null; donnees: { suite?: string }; participants_qualiopi: { role: string; reponses: Record<string, string>; envoye_le: string | null; recu_le: string | null }[] };
+type DocC = { id: string; modele: string | null; bloc: number | null; apprenant_id: string | null; statut: string; envoyer_le: string | null; joints: string[]; archive_le: string | null; erreur: string | null; motif: string | null; donnees: { suite?: string; navette?: string; periode?: string }; participants_qualiopi: { role: string; reponses: Record<string, string>; envoye_le: string | null; recu_le: string | null }[] };
 type Contrat = { apprenant_id: string; rupture_le: string | null; dossiers: { statut: string; session_id: string | null; date_debut: string | null; signatures: { titre: string; statut: string; groupe: string | null }[] } };
 type Dossier = { apprenant_id: string; dossiers: { type: string; statut: string; session_id: string | null; date_debut: string | null; created_at: string } };
 type A = NonNullable<Cible["apprenant"]>;
@@ -188,8 +188,8 @@ async function rappelerPieces(admin: SupabaseClient, s: SessionQ, ids: string[])
   return n;
 }
 
-/** Fait avancer les mails d'une session. Un seul passage à la fois. */
-export async function avancerCandidats(admin: SupabaseClient, sessionId: string, maintenant = new Date()) {
+/** Un seul passage à la fois sur une session : deux passages ne préparent pas deux fois le même envoi. */
+export async function seul(admin: SupabaseClient, sessionId: string, maintenant: Date, faire: (s: SessionQ) => Promise<number>) {
   const { data: v } = await admin.from("sessions").select("mails_verrou").eq("id", sessionId).maybeSingle();
   if (!v || (v.mails_verrou && maintenant.getTime() - new Date(v.mails_verrou).getTime() < 10 * 6e4)) return 0;
   const q = admin.from("sessions").update({ mails_verrou: maintenant.toISOString() }).eq("id", sessionId);
@@ -198,11 +198,16 @@ export async function avancerCandidats(admin: SupabaseClient, sessionId: string,
   if (!pris.length) return 0;
   try {
     const s = await lireSessionQ(admin, sessionId);
-    if (!s?.mails.actif) return 0;
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(maintenant).map((x) => [x.type, x.value]));
-    return await passer(admin, s, Number(p.hour) >= 9 && Number(p.hour) < 18 && !["Sat", "Sun"].includes(p.weekday));
+    return s ? await faire(s) : 0;
   } finally { await admin.from("sessions").update({ mails_verrou: null }).eq("id", sessionId); }
 }
+
+/** Fait avancer les mails d'une session. */
+export const avancerCandidats = (admin: SupabaseClient, sessionId: string, maintenant = new Date()) => seul(admin, sessionId, maintenant, async (s) => {
+  if (!s.mails.actif) return 0;
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(maintenant).map((x) => [x.type, x.value]));
+  return await passer(admin, s, Number(p.hour) >= 9 && Number(p.hour) < 18 && !["Sat", "Sun"].includes(p.weekday));
+});
 
 /** Toutes les sessions dont les mails sont lancés. Appelé avec les mails programmés, avant l'envoi des documents. */
 export async function passageCandidats(admin: SupabaseClient) {
