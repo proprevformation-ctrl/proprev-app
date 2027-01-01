@@ -25,6 +25,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Documents Qualiopi | 53 modèles classés par indicateur : création, envoi, remplissage en ligne par les apprenants, entreprises, formateurs et financeurs, signatures, écran « Qui signe quoi », signature de n'importe quel PDF (déposé ou archivé), visa mensuel de l'émargement, rappels tous les 3 jours, parcours d'une session programmé en un clic, preuve d'envoi, archives figées, dépôt d'un zip existant, dossier d'audit à télécharger ; un test de positionnement en ligne par formation, avec résultat. Réservé à la direction et à la gestion |
 | Facturation | Numérotation unique FA-AAAA-NNN tirée par la base, visible seulement par direction et gestion |
 | Sessions et émargement | Une séance par demi-journée ; signature par QR code tournant, lien personnel par mail, appareil du formateur ou feuille papier scannée ; un élève compte comme présent s'il a signé et si le formateur a confirmé son nom depuis son lien ; clôture figée ; feuille PDF avec preuves |
+| Délégués de classe | Pour chaque session : candidatures en ligne, vote secret à deux tours pendant le cours, dépouillement à deux codes, procès-verbal (ou carence) signé et archivé ; alerte au tableau de bord pour les formations de plus de 500 heures |
 | Espaces personnels | Lien propre à chaque apprenant et formateur : signer, tenir la séance, cours, documents (`/espace/…`, sans compte) |
 | Formateurs | Coordonnées, statut, SIRET et NDA |
 | Cours en ligne | Leçons texte, vidéo, PDF et quiz ; temps mesuré par le serveur ; relevé d'activité PDF (pas de SCORM) |
@@ -32,6 +33,7 @@ Plan complet : document « Plan de l'application Cockpit Proprev » du projet.
 | Mails programmés | Écrire maintenant, envoyer à la date choisie, modèles (relance pièces, convocation, relance devis) |
 | Signatures | Signature électronique simple gratuite : lien par mail, tracé de la signature, PDF signé avec page de preuve |
 | Assistant | Le personnel pose une question : passages du dossier Drive, de la boîte à outils et de la veille montrés aussitôt, puis réponse rédigée par Claude, citations contrôlées, renvoi à la direction en cas de doute |
+| Registres et délais | Absences et ruptures, difficultés, réclamations, signalements confidentiels et médiations : étapes datées, alertes avant le retard, formulaires en ligne avec QR code, registres PDF prêts pour l'audit |
 | Bilan annuel (BPF) | Prépare les cadres C à G du Cerfa 10443 à partir des factures et dossiers, contrôle la cohérence, exporte en Excel et fige les chiffres au dépôt |
 | Boîte à outils | 23 démarches (financements, NDA, Qualiopi, EDOF, RS/RNCP, BPJEPS…) : pièces, délais, sources ; un clic crée le dossier et ses tâches datées |
 | Veille réglementaire | Changements récents et action à faire, tenus dans `src/data/veille.json` |
@@ -72,6 +74,8 @@ L'ancienne application « Espace Équipe » est rangée dans `legacy/`.
 14. Dossiers automatiques : exécuter `supabase/migrations/0100_suites.sql` avant de déployer le code qui l'utilise. Remplir une fois les référents (Documents Qualiopi > Réglages), l'IBAN, la forme juridique et le médiateur de la consommation (fiche de l'organisme), et ranger le règlement intérieur dans Archives.
 15. Réponses des financeurs : exécuter `supabase/migrations/0110_messages_financeurs.sql` avant de déployer le code qui l'utilise. La lecture se sert de la même boîte Gmail et du même mot de passe d'application que l'envoi.
 16. Présence confirmée par le formateur : exécuter `supabase/migrations/0130_presence_confirmee.sql` avant de déployer le code qui l'utilise.
+17. Registres et délais : exécuter `supabase/migrations/0150_registres.sql` avant de déployer le code qui l'utilise. Puis, dans Registres et délais > Réglages : choisir les responsables (les formulaires de signalement et de médiation restent fermés tant que personne n'est choisi) et lancer le suivi des absences session par session.
+18. Délégués de classe : exécuter `supabase/migrations/0160_delegues.sql` avant de déployer le code qui l'utilise.
 
 ## LinkedIn, Facebook et vivier
 
