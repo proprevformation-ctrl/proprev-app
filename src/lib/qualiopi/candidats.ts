@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { piecesADemander } from "../agents/regles";
 import { circuits, signe } from "../alternance/dossier";
 import { ajouterJours, aujourdhuiParis } from "../dates";
 import { dateFr } from "../format";
@@ -173,7 +174,7 @@ async function rappelerPieces(admin: SupabaseClient, s: SessionQ, ids: string[])
   if (error) throw new Error(error.message);
   let n = 0;
   for (const x of data) {
-    const a = x.apprenants as unknown as { nom: string; prenom: string | null; email: string | null; pieces_manquantes: string | null }, manque = (a.pieces_manquantes ?? "").split(/[,;\n]/).map((t) => t.trim()).filter(Boolean);
+    const a = x.apprenants as unknown as { nom: string; prenom: string | null; email: string | null; pieces_manquantes: string | null }, manque = piecesADemander(a.pieces_manquantes).pieces;
     if (!ids.includes(x.apprenant_id) || !manque.length || !emailValide(a.email) || (x.pieces_relance_le && Date.now() - new Date(x.pieces_relance_le).getTime() < PIECES_JOURS * 864e5)) continue;
     // réservé avant l'envoi : deux passages n'écrivent pas deux fois
     const { data: pris } = await admin.from("session_apprenants").update({ pieces_relances: x.pieces_relances + 1, pieces_relance_le: new Date().toISOString() }).eq("session_id", s.id).eq("apprenant_id", x.apprenant_id).eq("pieces_relances", x.pieces_relances).select("apprenant_id");

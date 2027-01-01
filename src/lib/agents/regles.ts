@@ -164,14 +164,46 @@ export function comptesOpco(dossiers: Dossier[], acces: AccesOpco[], jour: strin
   return r;
 }
 
-export function administratif(dossiers: Dossier[], signatures: Signature[], jour: string): Constat[] {
+export type Inscrit = { date_debut: string | null; session: string; /** « Mails aux candidats » rappelle déjà les pièces tout seul */ automatique: boolean; apprenant: Apprenant };
+/** Une remarque pour l'équipe, pas une pièce à demander. */
+const REMARQUE = /à (trouver|vérifier|éclaircir|préciser|confirmer|contrôler|revoir)|reçu|répond|\d\/\d|[«»?]/i;
+/**
+ * Ce qu'on peut demander à la personne. La case « Ce qui manque » sert aussi de pense-bête à l'équipe : parenthèses,
+ * phrases après la première et remarques ne partent jamais dans un mail. `note` dit si quelque chose a été laissé de côté.
+ */
+export function piecesADemander(texte: string | null): { pieces: string[]; note: boolean } {
+  const brut = (texte ?? "").trim(), pieces = new Set<string>();
+  let note = /\(/.test(brut);
+  for (const ligne of brut.replace(/\([^()]*\)?/g, " ").split("\n")) {
+    const [debut, ...suite] = ligne.split(/\.(?:\s+|$)/);
+    if (suite.some((x) => x.trim())) note = true;
+    for (const x of debut.split(/[;,]/)) {
+      const [nom, ...detail] = x.split(/\s*:\s/), p = nom.replace(/\s+/g, " ").trim();
+      if (detail.length) note = true;
+      if (!p) continue;
+      if (REMARQUE.test(p)) note = true;
+      // règle de la direction : un seul document portant le numéro suffit
+      else pieces.add(/vitale|s[ée]curit[ée] sociale/i.test(p) ? "un document à votre nom avec votre numéro de sécurité sociale (carte Vitale, attestation de droits ou autre, un seul suffit)" : p);
+    }
+  }
+  return { pieces: [...pieces], note };
+}
+export function mailPieces(a: Pick<Apprenant, "prenom" | "email" | "pieces_manquantes">): Mail {
+  const l = piecesADemander(a.pieces_manquantes).pieces;
+  return {
+    destinataire: a.email ?? "", sujet: "Pièces à envoyer pour votre dossier de formation",
+    corps: `Bonjour${a.prenom ? " " + a.prenom : ""},\n\nPour finaliser votre dossier de formation, il nous manque encore :\n${l.map((p) => `- ${p}`).join("\n")}\n\nPouvez-vous, s'il vous plaît, nous l'envoyer en réponse à ce mail ? Une photo lisible suffit. Si vous l'avez déjà envoyé, dites-le-nous simplement.\n\nSi vous rencontrez une difficulté, répondez-nous et nous vous aiderons. Merci d'avance.\n\n${SIGNATURE}`,
+  };
+}
+
+export function administratif(dossiers: Dossier[], signatures: Signature[], jour: string, inscrits: Inscrit[] = []): Constat[] {
   const r: Constat[] = [];
   const vus = new Set<string>();
-  const semaine = Math.floor(Date.parse(jour) / (7 * 864e5));
+  const semaine = Math.floor(Date.parse(jour) / (7 * 864e5)), rappeles = new Set(inscrits.filter((i) => i.automatique).map((i) => i.apprenant.id));
   for (const d of dossiers) {
     if (!["a_preparer", "depose", "en_analyse", "accorde"].includes(d.statut)) continue;
     for (const { apprenants: a } of d.dossier_apprenants) {
-      if (!a || vus.has(a.id) || !["Rien reçu", "À compléter"].includes(a.etat_dossier)) continue;
+      if (!a || vus.has(a.id) || rappeles.has(a.id) || !["Rien reçu", "À compléter"].includes(a.etat_dossier)) continue;
       vus.add(a.id);
       const nom = [a.prenom, a.nom].filter(Boolean).join(" ");
       const commun = {
@@ -183,16 +215,25 @@ export function administratif(dossiers: Dossier[], signatures: Signature[], jour
         r.push({ ...commun, pourquoi: commun.pourquoi + " Aucun e-mail enregistré.", ...dossierTache(d, `Appeler ${nom} pour ses pièces et noter son e-mail`, ajouterJours(jour, 1)) });
         continue;
       }
+      if (!piecesADemander(a.pieces_manquantes).pieces.length) {
+        r.push({ ...commun, pourquoi: commun.pourquoi + " Aucune pièce à demander n'est notée sur sa fiche.", ...dossierTache(d, `Noter ce qui manque à ${nom}, ou passer son dossier à « Complet »`, ajouterJours(jour, 1)) });
+        continue;
+      }
       r.push({
         ...commun, type: "mail", dossier_id: d.id, entreprise_id: d.entreprise_id,
-        contenu: {
-          destinataire: a.email, sujet: "Pièces à envoyer pour votre dossier de formation",
-          corps: `Bonjour${a.prenom ? " " + a.prenom : ""},\n\n${a.pieces_manquantes
-            ? `Pour finaliser votre dossier de formation, il nous manque encore :\n${a.pieces_manquantes.split(/[\n;,]/).map((p) => p.trim()).filter(Boolean).map((p) => `- ${p}`).join("\n")}`
-            : "Votre dossier de formation n'est pas encore complet."}\n\n${a.pieces_manquantes ? "Pouvez-vous nous envoyer ces pièces en réponse à ce mail ?" : "Pouvez-vous répondre à ce mail pour que nous fassions le point sur les pièces à fournir ?"} Une photo lisible suffit.\n\nSi vous rencontrez une difficulté, répondez-nous et nous vous aiderons.\n\n${SIGNATURE}`,
-        },
+        contenu: mailPieces(a),
       });
     }
+  }
+  // candidats d'une session sans dossier de financement : seulement si l'équipe a noté ce qui manque
+  for (const { apprenant: a, date_debut, session } of inscrits) {
+    if (vus.has(a.id) || rappeles.has(a.id) || !a.email || !piecesADemander(a.pieces_manquantes).pieces.length || !["Rien reçu", "À compléter"].includes(a.etat_dossier)) continue;
+    vus.add(a.id);
+    r.push({
+      cle: `administratif:pieces:${a.id}:${semaine}`, priorite: date_debut && ecart(jour, date_debut) < 15 ? 1 : 2, type: "mail",
+      titre: `Pièces manquantes : ${[a.prenom, a.nom].filter(Boolean).join(" ")}`, pourquoi: `${session}${date_debut ? `, début le ${dateFr(date_debut)}` : ""}.`,
+      contenu: mailPieces(a),
+    });
   }
   for (const s of signatures) {
     const attente = ecart(s.created_at, jour);

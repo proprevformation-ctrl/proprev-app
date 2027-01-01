@@ -60,6 +60,14 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - `salaries_pdc` contient des données sensibles (numéro de sécurité sociale, handicap) : mêmes règles que l'alternance. Les documents ne reprennent que le nom et la civilité.
 - Une demande déposée, ou dont la convention est en signature, ne se modifie plus.
 
+## Mails à envoyer
+
+- Écran `/a-envoyer` : tout mail qui attend un clic est une ligne `a_valider` de `propositions_ia`, de type `mail` (texte libre, envoyé aussitôt par `envoyerProposition`) ou `envoi` (document Qualiopi pour plusieurs personnes d'une session). Un nouveau cas s'ajoute dans `src/lib/agents/regles.ts` ou `src/lib/envois/dus.ts`, pas dans l'écran.
+- `dus.ts` ne propose que pour les sessions dont les « Mails aux candidats » ne sont pas lancés, aux mêmes dates que `calendrier.ts`. Ne jamais proposer ce qui part ou se rappelle déjà tout seul.
+- `lire.ts` retire ce qui a été réglé depuis le matin ; menu, accueil, écran et alertes comptent avec lui.
+- « Ce qui manque » d'une fiche contient aussi des notes de l'équipe : tout mail au candidat passe par `piecesADemander` (`regles.ts`), jamais par le texte brut.
+- Alertes (`push.ts`, `passage.ts`, `public/sw.js`) : entre 8 h et 19 h, une par heure au plus, sans nom ni objet, car l'écran du téléphone peut être verrouillé.
+
 ## Documents Qualiopi
 
 - Modèles, indicateurs et réglages dans `src/data/qualiopi.ts` : ni nom, ni téléphone, ni adresse dans les textes, ils viennent des réglages ou des fiches. Lecture et contrôle des réponses dans `src/lib/qualiopi/contenu.ts` (fonctions pures), étapes d'un document dans `suivi.ts`, archivage et preuves d'envoi dans `archive.ts`.
@@ -67,6 +75,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Ne pas renommer la clé (`k`, `grille`, `lignes`) d'un champ en service : les réponses déjà reçues y sont attachées.
 - Un document archivé est figé par la base. Pour le corriger : le retirer avec un motif et en refaire un, ou une « mention complémentaire ».
 - Tout mail d'un document passe par `envoyerEtTracer` : c'est la preuve d'envoi.
+- Écran `/qualiopi/signatures` (« Qui signe quoi ») : la liste vient des modèles (`signent`, `membres`, `quiSigne`) ; les documents signés dans un autre écran ou sur un portail sont dans `src/data/signatures.ts`. Un nouveau document à signer s'ajoute dans les modèles, ou passe par « Faire signer un PDF » (`creerLibre`).
+- Chacun signe pour lui-même, à la vraie date. Le visa du mois (`viserFeuille`) reprend la feuille d'émargement sans toucher aux dates, seulement quand le mois est fini et toutes ses demi-journées clôturées.
+- L'espace personnel ne montre un document à signer que si le nom et l'adresse sont ceux de la personne (`aSigner.ts`) : une boîte mail peut servir à plusieurs.
 - Tests de positionnement en ligne : questions et bonnes réponses dans `src/data/tests.ts` (jamais dans un composant client), écran `/qualiopi/tests`. Le résultat est un simple compte, sans IA ; il sert à adapter la formation, jamais à refuser ou classer. La date de réponse est toujours la vraie, même si la formation a commencé. Ne pas renuméroter les questions d'un test en service.
 
 ## Mails aux candidats
@@ -116,3 +127,10 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Même site, installable depuis le navigateur (`src/app/manifest.ts`, `src/components/Installation.tsx`) et par le Play Store (`android/`, voir son README). Icônes tirées de `public/icones/embleme.svg`, redessiné d'après le logo PROPREV.
 - `public/sw.js` ne garde que la page « pas d'Internet ». Ne jamais y mettre en cache une page ou une donnée du Cockpit.
 - Tout nouvel écran se vérifie aussi à 390 px de large : la page ne doit pas déborder, seuls les tableaux défilent de côté.
+
+## Délégués de classe
+
+- Écran `/sessions/[id]/delegues`, vote de l'élève dans `/espace/[jeton]/delegues`. Règles et messages dans `src/data/delegues.ts`, calculs dans `src/lib/delegues.ts` (fonctions pures), urne, mails et procès-verbal dans `deleguesServeur.ts`.
+- Code du travail, R.6352-9 à R.6352-14 : obligatoire au-delà de 500 heures, pendant les cours, entre la 20e et la 40e heure. En retard, on vote quand même : le procès-verbal donne la vraie date et le motif. Ne jamais antidater.
+- Secret : le bulletin est chiffré dans l'appareil de l'élève ; l'urne ne garde ni nom, ni heure, ni ordre ; il faut deux codes pour compter. Ne jamais journaliser un bulletin ni un code, ni lire `urne` ou `cle_privee` ailleurs que dans le dépouillement.
+- Aucun mail ne part seul : une personne clique, un mail de chaque sorte par élève.

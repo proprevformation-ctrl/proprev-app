@@ -11,8 +11,9 @@ import { journaliser } from "@/lib/journal";
 import { inviter } from "@/lib/circuit";
 import { archiver, lirePieces, remettre } from "@/lib/qualiopi/archive";
 import { controlerReponses, emailValide, indicateursDuNom, lireReponses, titreDuNom } from "@/lib/qualiopi/contenu";
-import { avancer, COLONNES_SESSION, contenu, lireDocument, mailRemplir, type SessionQ } from "@/lib/qualiopi/suivi";
-import { creerUn, programmer, signataireDe, type Cible, type Personne } from "@/lib/qualiopi/parcours";
+import { avancer, COLONNES_SESSION, contenu, lireDocument, mailRemplir, nomApprenant, type SessionQ } from "@/lib/qualiopi/suivi";
+import { creerUn, inscrits, programmer, signataireDe, type Cible, type Personne } from "@/lib/qualiopi/parcours";
+import { feuilleEmargement } from "@/lib/pdfSession";
 import { empreinte } from "@/lib/signature";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServeur } from "@/lib/supabase/server";
@@ -79,9 +80,11 @@ export async function creerDocuments(cle: string, sessionId: string | null, _: E
       (data as unknown as { id: string }[]).forEach((x) => cibles.push({ [modele.pour]: x } as Cible));
     }
     const o = { session, bloc: modele.parBloc ? bloc : null, envoyerLe: quand === "date" ? date : null, joints: f.getAll("joints").filter((x): x is string => typeof x === "string" && UUID.test(x)), membres: modele.membres ? lireListe(champ(f, "membres")) : [], signataire: await signataireDe(sb, session) };
-    if (modele.membres && cle === "conseil" && !o.membres.length) return { erreur: "Ajoutez les membres présents : ils signeront la présence." };
+    if (modele.quiSigne && !o.membres.length) return { erreur: `${modele.quiSigne} : ajoutez au moins une personne.` };
     const crees: string[] = [];
     for (const c of cibles) crees.push(await creerUn(sb, m.id, cle, { ...o, cible: c }));
+    // fiche de poste, désignation : le nom de la personne dans le titre
+    if (modele.quiSigne && o.membres.length === 1) await sb.from("documents_qualiopi").update({ titre: `${modele.nom} · ${o.membres[0].nom}` }).eq("id", crees[0]);
     await journaliser(sb, m.id, "document qualiopi", crees.length === 1 ? crees[0] : null, "création", { modele: cle, nombre: crees.length });
     const echecs = quand === "maintenant" ? await lancer(crees) : [];
     rafraichir();
@@ -257,26 +260,82 @@ export async function finirDepot(nombre: number) {
   rafraichir();
 }
 
-/** PDF de l'équipe à remettre ou à faire signer, une ou plusieurs personnes. */
+type Pdf = { titre: string; chemin: string; indicateurs: number[]; sessionId: string | null };
+/** Un PDF à remettre ou à faire signer : toutes les personnes sur le même exemplaire, l'une après l'autre. */
+async function creerPdf(sb: Sb, par: string, x: Pdf, personnes: Personne[], signer: boolean, apprenantId: string | null = null) {
+  const { data: d, error } = await sb.from("documents_qualiopi").insert({ modele: LIBRE, titre: x.titre, indicateurs: x.indicateurs, session_id: x.sessionId, apprenant_id: apprenantId, fichier: x.chemin, created_by: par }).select("id").single();
+  if (error) throw new Error(error.message);
+  const { error: e2 } = await sb.from("participants_qualiopi").insert(personnes.map((p, i) => ({ document_id: d.id, role: `${signer ? "membre" : "destinataire"}${i + 1}`, ordre: i + 1, ...p })));
+  if (e2) { await sb.from("documents_qualiopi").delete().eq("id", d.id); throw new Error(e2.message); }
+  await journaliser(sb, par, "document qualiopi", d.id, "création", { modele: LIBRE });
+  return d.id as string;
+}
+
+/** PDF déposé ou déjà dans les archives, à remettre ou à faire signer par une ou plusieurs personnes. L'original archivé ne change pas : la version signée est un nouveau document. */
 export async function creerLibre(_: Etat, f: FormData): Promise<Etat> {
   return essayer(async () => {
-    const { m, sb } = await gestion(), titre = champ(f, "titre"), fichier = f.get("fichier"), personnes = lireListe(champ(f, "personnes")), signer = f.get("mode") === "signer";
-    if (!titre || !(fichier instanceof File) || !fichier.size || !personnes.length) return { erreur: "Le titre, le PDF et au moins une personne sont nécessaires." };
-    if (fichier.size > 3.9 * 1024 * 1024) return { erreur: "Le PDF dépasse 4 Mo : compressez-le avant de l'envoyer." };
-    const octets = new Uint8Array(await fichier.arrayBuffer());
-    if (Buffer.from(octets.slice(0, 5)).toString() !== "%PDF-") return { erreur: "Le fichier doit être un PDF." };
-    const chemin = `qualiopi/depots/${crypto.randomUUID()}.pdf`, admin = supabaseAdmin();
-    const { error: e1 } = await admin.storage.from("documents").upload(chemin, octets, { contentType: "application/pdf" });
-    if (e1) throw new Error(e1.message);
-    const indicateurs = (champ(f, "indicateurs") ?? "").match(/\d+/g)?.map(Number).filter((n) => n >= 1 && n <= 33) ?? [];
-    const { data: d, error } = await sb.from("documents_qualiopi").insert({ modele: LIBRE, titre, indicateurs, session_id: uuid(champ(f, "session_id")), fichier: chemin, created_by: m.id }).select("id").single();
-    if (error) throw new Error(error.message);
-    const { error: e2 } = await sb.from("participants_qualiopi").insert(personnes.map((p, i) => ({ document_id: d.id, role: `${signer ? "membre" : "destinataire"}${i + 1}`, ordre: i + 1, ...p })));
-    if (e2) throw new Error(e2.message);
-    await journaliser(sb, m.id, "document qualiopi", d.id, "création", { modele: LIBRE });
-    await lancer([d.id]);
+    const { m, sb } = await gestion(), titre = champ(f, "titre"), fichier = f.get("fichier"), mode = champ(f, "mode"), signer = mode !== "remettre", session = await lireSession(sb, uuid(champ(f, "session_id")));
+    const cochees = f.getAll("personne").filter((x): x is string => typeof x === "string").join("\n"), vues = new Set<string>();
+    const personnes = lireListe(`${cochees}\n${champ(f, "personnes") ?? ""}`).filter((p) => { const k = `${p.nom}|${p.email}`.toLowerCase(); return !vues.has(k) && vues.add(k); });
+    if (!personnes.length) return { erreur: "Choisissez au moins une personne." };
+    const saisis = [...new Set((champ(f, "indicateurs") ?? "").match(/\d+/g)?.map(Number).filter((n) => n >= 1 && n <= 33) ?? [])], pdfs: Pdf[] = [];
+
+    const ids = f.getAll("archive").filter((x): x is string => typeof x === "string" && UUID.test(x));
+    if (ids.length) {
+      const { data, error } = await sb.from("documents_qualiopi").select("titre, fichier, indicateurs, session_id").in("id", ids).is("modele", null).eq("statut", "archive");
+      if (error) throw new Error(error.message);
+      for (const x of data) if (/\.pdf$/i.test(x.fichier)) pdfs.push({ titre: x.titre, chemin: x.fichier, indicateurs: saisis.length ? saisis : x.indicateurs, sessionId: session?.id ?? x.session_id });
+    }
+    const depose = fichier instanceof File && fichier.size > 0;
+    if (!pdfs.length && !depose) return { erreur: "Déposez un PDF ou cochez un document des archives." };
+    const copies = mode === "chacun" ? personnes.length : 1;
+    if ((pdfs.length + (depose ? 1 : 0)) * copies > 60) return { erreur: "Plus de 60 documents d'un coup : faites-le en plusieurs fois." };
+    if (depose) {
+      if (!titre) return { erreur: "Donnez un titre au PDF déposé." };
+      if (fichier.size > 3.9 * 1024 * 1024) return { erreur: "Le PDF dépasse 4 Mo : compressez-le, ou déposez-le d'abord dans les archives." };
+      const octets = new Uint8Array(await fichier.arrayBuffer());
+      if (Buffer.from(octets.slice(0, 5)).toString() !== "%PDF-") return { erreur: "Le fichier doit être un PDF." };
+      const chemin = `qualiopi/depots/${crypto.randomUUID()}.pdf`, { error } = await supabaseAdmin().storage.from("documents").upload(chemin, octets, { contentType: "application/pdf" });
+      if (error) throw new Error(error.message);
+      pdfs.push({ titre, chemin, indicateurs: saisis, sessionId: session?.id ?? null });
+    }
+    const eleves = session ? await inscrits(sb, session.id) : [], meme = (a?: string | null, b?: string | null) => !!a && a.toLowerCase() === b?.toLowerCase();
+    const eleve = (p: Personne) => eleves.find((a) => meme(a.email, p.email) && meme(nomApprenant(a), p.nom))?.id ?? null;
+    const crees: string[] = [];
+    for (const x of pdfs) {
+      if (mode === "chacun") for (const p of personnes) crees.push(await creerPdf(sb, m.id, { ...x, titre: personnes.length > 1 ? `${x.titre} · ${p.nom}` : x.titre }, [p], true, eleve(p)));
+      else crees.push(await creerPdf(sb, m.id, x, personnes, signer, personnes.length === 1 ? eleve(personnes[0]) : null));
+    }
+    const echecs = await lancer(crees);
     rafraichir();
-    redirect(`/qualiopi/${d.id}`);
+    if (crees.length === 1) redirect(`/qualiopi/${crees[0]}`);
+    const bilan = `${crees.length} documents ${signer ? "à signer" : "à remettre"} créés.${crees.length > 12 ? " Les 12 premiers sont partis, la suite part toute seule en journée." : ""}`;
+    return echecs.length ? { erreur: `${bilan}\nÀ vérifier :\n${echecs.join("\n")}` } : { message: bilan };
+  });
+}
+
+/** Feuille d'émargement d'un mois fini, relue et visée par le référent. Elle reprend les signatures reçues, sans rien changer aux dates ni aux présences. */
+export async function viserFeuille(sessionId: string, _: Etat, f: FormData): Promise<Etat> {
+  return essayer(async () => {
+    const { m, sb } = await gestion(), s = await lireSession(sb, uuid(sessionId)), mois = champ(f, "mois") ?? "", [p] = lireListe(`${champ(f, "nom") ?? ""} ; ${champ(f, "email") ?? ""}`);
+    if (!s || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mois)) return { erreur: "Choisissez un mois." };
+    const du = `${mois}-01`, au = new Date(Date.UTC(+mois.slice(0, 4), +mois.slice(5), 0)).toISOString().slice(0, 10);
+    if (au >= aujourdhuiParis()) return { erreur: "Ce mois n'est pas fini : la feuille se vise une fois le mois terminé." };
+    const { data: seances, error } = await sb.from("seances").select("cloturee_le").eq("session_id", s.id).gte("date", du).lte("date", au);
+    if (error) throw new Error(error.message);
+    if (!seances.length) return { erreur: "Aucune demi-journée ce mois-ci dans cette session." };
+    const ouvertes = seances.filter((x) => !x.cloturee_le).length;
+    if (ouvertes) return { erreur: `${ouvertes} demi-journée(s) de ce mois ne sont pas clôturées. Clôturez-les d'abord dans la session.` };
+    const titre = `Feuille d'émargement visée, ${new Date(`${du}T12:00:00Z`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}`;
+    const { data: deja } = await sb.from("documents_qualiopi").select("id").eq("session_id", s.id).eq("titre", titre).neq("statut", "annule").limit(1);
+    if (deja?.length) return { erreur: "La feuille de ce mois est déjà visée ou en attente de signature." };
+    const octets = await feuilleEmargement(sb, s.id, du, au);
+    if (!octets) return { erreur: "Session introuvable." };
+    const chemin = `qualiopi/depots/${crypto.randomUUID()}.pdf`, { error: e } = await supabaseAdmin().storage.from("documents").upload(chemin, octets, { contentType: "application/pdf" });
+    if (e) throw new Error(e.message);
+    const id = await creerPdf(sb, m.id, { titre, chemin, indicateurs: [9, 15], sessionId: s.id }, [p], true), echecs = await lancer([id]);
+    rafraichir();
+    return echecs.length ? { erreur: echecs.join("\n") } : { message: `Demande de visa envoyée à ${p.nom}.` };
   });
 }
 /** Version papier signée puis scannée : elle devient la version archivée. */
