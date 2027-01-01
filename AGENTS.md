@@ -60,6 +60,13 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - `salaries_pdc` contient des données sensibles (numéro de sécurité sociale, handicap) : mêmes règles que l'alternance. Les documents ne reprennent que le nom et la civilité.
 - Une demande déposée, ou dont la convention est en signature, ne se modifie plus.
 
+## Mails à envoyer
+
+- Écran `/a-envoyer` : tout mail qui attend un clic est une ligne `a_valider` de `propositions_ia`, de type `mail` (texte libre, envoyé aussitôt par `envoyerProposition`) ou `envoi` (document Qualiopi pour plusieurs personnes d'une session). Un nouveau cas s'ajoute dans `src/lib/agents/regles.ts` ou `src/lib/envois/dus.ts`, pas dans l'écran.
+- `dus.ts` ne propose que pour les sessions dont les « Mails aux candidats » ne sont pas lancés, aux mêmes dates que `calendrier.ts`. Ne jamais proposer ce qui part ou se rappelle déjà tout seul.
+- `lire.ts` retire ce qui a été réglé depuis le matin ; menu, accueil, écran et alertes comptent avec lui.
+- Alertes (`push.ts`, `passage.ts`, `public/sw.js`) : entre 8 h et 19 h, une par heure au plus, sans nom ni objet, car l'écran du téléphone peut être verrouillé.
+
 ## Documents Qualiopi
 
 - Modèles, indicateurs et réglages dans `src/data/qualiopi.ts` : ni nom, ni téléphone, ni adresse dans les textes, ils viennent des réglages ou des fiches. Lecture et contrôle des réponses dans `src/lib/qualiopi/contenu.ts` (fonctions pures), étapes d'un document dans `suivi.ts`, archivage et preuves d'envoi dans `archive.ts`.

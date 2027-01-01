@@ -3,10 +3,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { AGENTS_QUOTIDIENS } from "@/data/agents";
 import { OPCOS } from "@/data/opco";
+import { envoyerProposition } from "@/lib/envois/envoyer";
 import { iaBranchee, iaDisponible, rediger } from "@/lib/agents/claude";
 import { nouvelleCle } from "@/lib/agents/acces";
 import { fairePasserAgents } from "@/lib/agents/passage";
-import type { Mail, Note, Tache } from "@/lib/agents/regles";
+import type { Note, Tache } from "@/lib/agents/regles";
 import { moi } from "@/lib/auth";
 import { ajouterJours, aujourdhuiParis } from "@/lib/dates";
 import { champ, dateFr, STATUTS_DOSSIER, TYPES_DOSSIER } from "@/lib/format";
@@ -37,14 +38,11 @@ export async function validerProposition(id: string, _e: Etat, f: FormData): Pro
   const { data: p } = await sb.from("propositions_ia").select("type, contenu, agent, dossier_id, entreprise_id").eq("id", id).maybeSingle();
   if (!p) return { erreur: DEJA };
 
-  let table: string, ligne: Record<string, unknown>, contenu: Mail | Tache | Note;
+  let table: string, ligne: Record<string, unknown>, contenu: Tache;
   if (p.type === "mail") {
-    const mail = { destinataire: champ(f, "destinataire") ?? "", sujet: champ(f, "sujet") ?? "", corps: champ(f, "corps")?.replace(/\r\n/g, "\n") ?? "" };
-    if (!mail.destinataire || !mail.sujet || !mail.corps) return { erreur: "Destinataire, objet et message sont obligatoires." };
-    if (/\[à compléter\]/i.test(mail.sujet + mail.corps)) return { erreur: "Remplacez d'abord les passages [à compléter]." };
-    contenu = mail;
-    table = "mails_programmes";
-    ligne = { ...mail, envoyer_le: new Date().toISOString() };
+    const r = await envoyerProposition(sb, m.id, id, { destinataire: champ(f, "destinataire") ?? "", sujet: champ(f, "sujet") ?? "", corps: champ(f, "corps")?.replace(/\r\n/g, "\n") ?? "" });
+    revalidatePath("/", "layout");
+    return r;
   } else if (p.type === "note") {
     return validerNote(sb, m.id, id, p.entreprise_id, p.contenu as Note, champ(f, "texte")?.replace(/\r\n/g, "\n") ?? "");
   } else {

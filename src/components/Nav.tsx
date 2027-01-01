@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-type Lien = { href: string; label: string } | { groupe: string };
+type Lien = { href: string; label: string; /** ce qui attend, affiché à côté du nom */ nombre?: number } | { groupe: string };
 const DESSINS = {
   accueil: "M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10",
   dossiers: "M3 7V5h6l2 2h10v12H3z",
@@ -40,7 +40,7 @@ export default function Nav({ liens, barre, children }: { liens: Lien[]; barre: 
             "groupe" in l ? (
               <div key={l.groupe} className="groupe">{l.groupe}</div>
             ) : (
-              <Link key={l.href} href={l.href} aria-current={ici(l.href)} onClick={() => setOuvertSur(null)}>{l.label}</Link>
+              <Link key={l.href} href={l.href} aria-current={ici(l.href)} onClick={() => setOuvertSur(null)}>{l.label}{!!l.nombre && <span className="nombre">{l.nombre}<span className="cache"> en attente</span></span>}</Link>
             ),
           )}
         </nav>

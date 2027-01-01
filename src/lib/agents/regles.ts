@@ -164,14 +164,25 @@ export function comptesOpco(dossiers: Dossier[], acces: AccesOpco[], jour: strin
   return r;
 }
 
-export function administratif(dossiers: Dossier[], signatures: Signature[], jour: string): Constat[] {
+export type Inscrit = { date_debut: string | null; session: string; /** « Mails aux candidats » rappelle déjà les pièces tout seul */ automatique: boolean; apprenant: Apprenant };
+/** Ce qui manque, tel que l'équipe l'a noté sur la fiche, une ligne par pièce. */
+const pieces = (a: Pick<Apprenant, "pieces_manquantes">) => (a.pieces_manquantes ?? "").split(/[\n;,]/).map((p) => p.trim()).filter(Boolean);
+export function mailPieces(a: Pick<Apprenant, "prenom" | "email" | "pieces_manquantes">): Mail {
+  const l = pieces(a);
+  return {
+    destinataire: a.email ?? "", sujet: "Pièces à envoyer pour votre dossier de formation",
+    corps: `Bonjour${a.prenom ? " " + a.prenom : ""},\n\n${l.length ? `Pour finaliser votre dossier de formation, il nous manque encore :\n${l.map((p) => `- ${p}`).join("\n")}` : "Votre dossier de formation n'est pas encore complet."}\n\n${l.length ? "Pouvez-vous, s'il vous plaît, nous envoyer ces pièces en réponse à ce mail ?" : "Pouvez-vous répondre à ce mail, s'il vous plaît, pour que nous fassions le point sur les pièces à fournir ?"} Une photo lisible suffit.\n\nSi vous rencontrez une difficulté, répondez-nous et nous vous aiderons. Merci d'avance.\n\n${SIGNATURE}`,
+  };
+}
+
+export function administratif(dossiers: Dossier[], signatures: Signature[], jour: string, inscrits: Inscrit[] = []): Constat[] {
   const r: Constat[] = [];
   const vus = new Set<string>();
-  const semaine = Math.floor(Date.parse(jour) / (7 * 864e5));
+  const semaine = Math.floor(Date.parse(jour) / (7 * 864e5)), rappeles = new Set(inscrits.filter((i) => i.automatique).map((i) => i.apprenant.id));
   for (const d of dossiers) {
     if (!["a_preparer", "depose", "en_analyse", "accorde"].includes(d.statut)) continue;
     for (const { apprenants: a } of d.dossier_apprenants) {
-      if (!a || vus.has(a.id) || !["Rien reçu", "À compléter"].includes(a.etat_dossier)) continue;
+      if (!a || vus.has(a.id) || rappeles.has(a.id) || !["Rien reçu", "À compléter"].includes(a.etat_dossier)) continue;
       vus.add(a.id);
       const nom = [a.prenom, a.nom].filter(Boolean).join(" ");
       const commun = {
@@ -185,14 +196,19 @@ export function administratif(dossiers: Dossier[], signatures: Signature[], jour
       }
       r.push({
         ...commun, type: "mail", dossier_id: d.id, entreprise_id: d.entreprise_id,
-        contenu: {
-          destinataire: a.email, sujet: "Pièces à envoyer pour votre dossier de formation",
-          corps: `Bonjour${a.prenom ? " " + a.prenom : ""},\n\n${a.pieces_manquantes
-            ? `Pour finaliser votre dossier de formation, il nous manque encore :\n${a.pieces_manquantes.split(/[\n;,]/).map((p) => p.trim()).filter(Boolean).map((p) => `- ${p}`).join("\n")}`
-            : "Votre dossier de formation n'est pas encore complet."}\n\n${a.pieces_manquantes ? "Pouvez-vous nous envoyer ces pièces en réponse à ce mail ?" : "Pouvez-vous répondre à ce mail pour que nous fassions le point sur les pièces à fournir ?"} Une photo lisible suffit.\n\nSi vous rencontrez une difficulté, répondez-nous et nous vous aiderons.\n\n${SIGNATURE}`,
-        },
+        contenu: mailPieces(a),
       });
     }
+  }
+  // candidats d'une session sans dossier de financement : seulement si l'équipe a noté ce qui manque
+  for (const { apprenant: a, date_debut, session } of inscrits) {
+    if (vus.has(a.id) || rappeles.has(a.id) || !a.email || !pieces(a).length || !["Rien reçu", "À compléter"].includes(a.etat_dossier)) continue;
+    vus.add(a.id);
+    r.push({
+      cle: `administratif:pieces:${a.id}:${semaine}`, priorite: date_debut && ecart(jour, date_debut) < 15 ? 1 : 2, type: "mail",
+      titre: `Pièces manquantes : ${[a.prenom, a.nom].filter(Boolean).join(" ")}`, pourquoi: `${session}${date_debut ? `, début le ${dateFr(date_debut)}` : ""}.`,
+      contenu: mailPieces(a),
+    });
   }
   for (const s of signatures) {
     const attente = ecart(s.created_at, jour);
