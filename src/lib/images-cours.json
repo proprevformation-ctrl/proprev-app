@@ -1,9 +1,27 @@
 {
+ "avarie": {
+  "alt": "Marchandise endommagée pendant le transport",
+  "auteur": "Astrid Groeneveld",
+  "licence": "CC BY-SA 3.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Cargo_damage.JPG"
+ },
+ "bouchon": {
+  "alt": "Bouchon sur une autoroute",
+  "auteur": "Pere López Brosa",
+  "licence": "CC BY-SA 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:AP-7_-_Vilafranca_del_Pened%C3%A8s_-_P1140993.jpg"
+ },
  "camion": {
   "alt": "Ensemble routier blanc",
   "auteur": "Cjp24",
   "licence": "CC BY-SA 4.0",
   "source": "https://commons.wikimedia.org/wiki/File:Renault_Trucks_T520,_Eurogaume_Lux_(1).jpg"
+ },
+ "carte": {
+  "alt": "Carte du réseau routier français",
+  "auteur": "Roland45",
+  "licence": "CC BY-SA 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:France-R%C3%A9seauRN.png"
  },
  "electrique": {
   "alt": "Tracteur routier électrique",
@@ -52,6 +70,12 @@
   "auteur": "auteur non précisé",
   "licence": "domaine public",
   "source": "https://commons.wikimedia.org/wiki/File:Volvo_digital_tachograph.jpg"
+ },
+ "tribunal": {
+  "alt": "Salle d'audience d'un tribunal",
+  "auteur": "Tiraden",
+  "licence": "CC BY-SA 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Tribunal_d%27instance_du_1er_arrondissement_de_Paris.jpg"
  },
  "zfe": {
   "alt": "Panneau d'une zone à faibles émissions",
