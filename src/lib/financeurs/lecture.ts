@@ -39,7 +39,7 @@ const NOMBRE = String.raw`(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:,\d{1,2})?|\d+(?:
 /** Un mail peut parler de plusieurs dossiers : une lecture par dossier ou par facture. */
 export function lireMail(m: MailRecu): Lecture[] {
   // les liens de suivi et les marques de mise en forme gênent la lecture
-  const t = m.texte.replace(/<?https?:\/\/\S+/g, " ").replace(/\[image[^\]]*\]/gi, " ").replace(/[*|]/g, " ").replace(/\s+/g, " ").trim(), s = plat(m.sujet), f = financeurDe(m.de)?.nom;
+  const t = m.texte.replace(/[<[]*https?:\/\/\S+/g, " ").replace(/<(?:mailto|tel):[^>]*>/gi, "").replace(/\[image[^\]]*\]/gi, " ").replace(/[*|]/g, " ").replace(/\s+/g, " ").trim(), s = plat(m.sujet), f = financeurDe(m.de)?.nom;
   const prendre = (r: RegExp) => r.exec(t)?.[1]?.trim() || null;
 
   if (f === "AKTO" && /courriers? disponibles?/.test(s)) {
