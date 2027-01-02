@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import { decouper } from "@/lib/activites";
+import Activite from "./Activite";
+import ImageCours from "./ImageCours";
 
 /** Gras seulement : tout le reste est affiché tel quel, jamais interprété comme du HTML. */
 const ligne = (t: string): ReactNode[] => t.split(/(\*\*[^*\n]+\*\*)/).map((x, i) => /^\*\*.+\*\*$/.test(x) ? <strong key={i}>{x.slice(2, -2)}</strong> : x);
@@ -23,9 +26,13 @@ function blocs(texte: string): ReactNode[] {
 
 /**
  * Texte d'une leçon avec une mise en forme simple : titres (##), listes (-, 1.), tableaux (|), encadrés (>), gras (**),
- * et une correction à ouvrir entre « :::correction » et « ::: ». Un texte sans ces signes garde ses retours à la ligne.
+ * correction à ouvrir (« :::correction »), activités (« :::tri », voir src/lib/activites.ts) et images (« ![légende](nom) »).
+ * Un texte sans ces signes garde ses retours à la ligne.
  */
 export default function Lecture({ texte }: { texte: string }) {
-  const parties = texte.replace(/\r/g, "").split(/^:::correction[ \t]*\n([\s\S]*?)^:::[ \t]*$/m);
-  return <div className="lecture">{parties.map((p, i) => i % 2 ? <details key={i}><summary><b>Voir la correction</b></summary><div>{blocs(p)}</div></details> : <div key={i} style={{ display: "contents" }}>{blocs(p)}</div>)}</div>;
+  return <div className="lecture">{decouper(texte).parties.map((p, i) =>
+    p.genre === "activite" ? <Activite key={i} a={p.activite} />
+      : p.genre === "image" ? <ImageCours key={i} nom={p.nom} legende={p.legende} priorite={i === 0} />
+        : p.genre === "correction" ? <details key={i}><summary><b>Voir la correction</b></summary><div>{blocs(p.texte)}</div></details>
+          : <div key={i} style={{ display: "contents" }}>{blocs(p.texte)}</div>)}</div>;
 }

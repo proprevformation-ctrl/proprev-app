@@ -1,3 +1,5 @@
+import { decouper } from "./activites";
+
 export type Question = { enonce: string; choix: { texte: string; juste: boolean }[]; explication?: string };
 export const TYPES_LECON: Record<string, string> = { texte: "Texte", video: "Vidéo", document: "Document PDF", quiz: "Quiz" };
 
@@ -66,10 +68,45 @@ export function lireFichierCours(texte: string): { titre: string; description: s
     const seuil = type === "quiz" ? Number(reste.shift()) : 70, nom = reste.join(" | ");
     if (!nom || !["texte", "quiz"].includes(type) || !Number.isInteger(duree_minutes) || duree_minutes < 1 || !Number.isInteger(seuil) || seuil < 0 || seuil > 100) return { erreur: `Ligne de leçon incorrecte : « ${b.slice(0, fin)} ».` };
     if (!corps) return { erreur: `« ${nom} » est vide.` };
+    if (type === "texte") {
+      const { erreurs } = decouper(corps);
+      if (erreurs.length) return { erreur: `« ${nom} » : ${erreurs[0]}` };
+    }
     if (type === "texte") { lecons.push({ titre: nom, type, duree_minutes, seuil, contenu: corps, questions: null }); continue; }
-    const q = lireQuiz(corps);
+    // une image placée avant la première question illustre le questionnaire
+    const image = /^!\[[^\]\n]*\]\([^)\n]*\)(?=\s*(\n|$))/.exec(corps)?.[0] ?? "";
+    const { erreurs } = decouper(image), q = lireQuiz(corps.slice(image.length));
+    if (erreurs.length) return { erreur: `« ${nom} » : ${erreurs[0]}` };
     if ("erreur" in q) return { erreur: `« ${nom} » : ${q.erreur}` };
-    lecons.push({ titre: nom, type: "quiz", duree_minutes, seuil, contenu: null, questions: q.questions });
+    lecons.push({ titre: nom, type: "quiz", duree_minutes, seuil, contenu: image || null, questions: q.questions });
   }
   return { titre, description: tete.replace(/^# .+$/m, "").trim() || null, lecons };
+}
+
+/** Étapes d'un cours : les leçons « 3. Titre » d'une même séquence vont ensemble, les autres restent seules. */
+export function etapes<L extends { titre: string }>(lecons: L[]) {
+  const r: { numero: string | null; titre: string; lecons: L[] }[] = [];
+  for (const l of lecons) {
+    const m = /^(\d+)\. (.+)$/.exec(l.titre), derniere = r.at(-1);
+    if (m && derniere?.numero === m[1]) derniere.lecons.push(l);
+    else r.push({ numero: m?.[1] ?? null, titre: m?.[2] ?? l.titre, lecons: [l] });
+  }
+  return r;
+}
+
+type Avancee = { type: string; termine: boolean; score: number | null };
+/** Points et badges, calculés sur les leçons vraiment terminées : rien à enregistrer en plus. */
+export function recompenses(lecons: Avancee[]) {
+  const finies = lecons.filter((l) => l.termine), parfaits = finies.filter((l) => l.type === "quiz" && l.score === 100).length;
+  const part = lecons.length ? finies.length / lecons.length : 0;
+  const points = finies.reduce((t, l) => t + (l.type === "quiz" ? (l.score === 100 ? 30 : 20) : 10), 0);
+  const grade = part === 1 ? "Expert du module" : part >= 0.66 ? "Exploitant confirmé" : part >= 0.33 ? "Exploitant" : part > 0 ? "Apprenti exploitant" : "Prêt au départ";
+  const badges = [
+    { signe: "🚦", nom: "Premier départ", regle: "terminer une leçon", obtenu: finies.length > 0 },
+    { signe: "🎯", nom: "Sans faute", regle: "un quiz à 100 %", obtenu: parfaits > 0 },
+    { signe: "🛣️", nom: "Mi-parcours", regle: "la moitié des leçons", obtenu: part >= 0.5 },
+    { signe: "🏅", nom: "Série parfaite", regle: "cinq quiz à 100 %", obtenu: parfaits >= 5 },
+    { signe: "🏁", nom: "Arrivée", regle: "toutes les leçons", obtenu: part === 1 },
+  ];
+  return { points, grade, badges };
 }

@@ -1,0 +1,62 @@
+{
+ "camion": {
+  "alt": "Ensemble routier blanc",
+  "auteur": "Cjp24",
+  "licence": "CC BY-SA 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Renault_Trucks_T520,_Eurogaume_Lux_(1).jpg"
+ },
+ "electrique": {
+  "alt": "Tracteur routier électrique",
+  "auteur": "MarcelX42",
+  "licence": "CC BY-SA 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Renault_Trucks_E-Tech_T_540_IAA_Transportation_2026_(DSC0832).jpg"
+ },
+ "euro": {
+  "alt": "Billets en euros",
+  "auteur": "GreenZeb",
+  "licence": "CC BY-SA 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:EURObanknotes.JPG"
+ },
+ "livraison": {
+  "alt": "Fourgon de livraison dans une rue de Paris",
+  "auteur": "Matti Blume",
+  "licence": "CC BY-SA 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Colissimo_van,_Paris_(20260724-P1270639).jpg"
+ },
+ "palettes": {
+  "alt": "Pile de palettes en bois",
+  "auteur": "W.carter",
+  "licence": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:EUR-pallets_stacked_1.jpg"
+ },
+ "parking2": {
+  "alt": "Deux camions stationnés près d'une station-service",
+  "auteur": "Joseph Mischyshyn",
+  "licence": "CC BY-SA 2.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Dundalk_Applegreen_Rest_Stop_-_Two_Trucks_Parked_-_geograph.org.uk_-_3691259.jpg"
+ },
+ "signature": {
+  "alt": "Stylo plume",
+  "auteur": "A. Scott Fulkerson",
+  "licence": "CC BY-SA 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Basic_Fountain_Pen.jpg"
+ },
+ "tableur": {
+  "alt": "Personne qui travaille sur un ordinateur",
+  "auteur": "European Commission (Christophe Licoppe)",
+  "licence": "CC BY 4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Teleworking_-_P060782-126331.jpg"
+ },
+ "tacho": {
+  "alt": "Chronotachygraphe numérique",
+  "auteur": "auteur non précisé",
+  "licence": "domaine public",
+  "source": "https://commons.wikimedia.org/wiki/File:Volvo_digital_tachograph.jpg"
+ },
+ "zfe": {
+  "alt": "Panneau d'une zone à faibles émissions",
+  "auteur": "Jim Barton",
+  "licence": "CC BY-SA 2.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Low_Emission_Zone,_Edinburgh_-_geograph.org.uk_-_7902093.jpg"
+ }
+}

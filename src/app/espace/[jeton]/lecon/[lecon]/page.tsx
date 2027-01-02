@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Lecture from "@/components/Lecture";
-import { lecteurVideo, urlHttps } from "@/lib/cours";
+import { lecteurVideo, TYPES_LECON, urlHttps } from "@/lib/cours";
 import { leconAutorisee } from "@/lib/espace";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import Quiz from "./Quiz";
@@ -17,12 +17,14 @@ export default async function PageLecon({ params }: PageProps<"/espace/[jeton]/l
     admin.from("lecons").select("id").eq("cours_id", l.cours_id).order("ordre").order("created_at"),
     l.type === "document" && l.fichier ? admin.storage.from("documents").createSignedUrl(l.fichier, 3600) : Promise.resolve({ data: null }),
   ]);
-  const suivante = toutes?.[(toutes.findIndex((x) => x.id === l.id) + 1) || toutes.length]?.id;
+  const rang = toutes?.findIndex((x) => x.id === l.id) ?? -1, total = toutes?.length ?? 0;
+  const suivante = rang < 0 ? undefined : toutes?.[rang + 1]?.id, precedente = toutes?.[rang - 1]?.id;
   const lecteur = l.type === "video" && l.url ? lecteurVideo(l.url) : null;
   const lien = urlHttps(l.url);
   return (
     <>
-      <div><div className="surtitre"><Link href={`/espace/${jeton}`}>Mon espace</Link> · {l.cours.titre}</div><h1>{l.titre}</h1><p className="discret">Environ {l.duree_minutes} min</p></div>
+      <div><div className="surtitre"><Link href={`/espace/${jeton}`}>Mon espace</Link> · {l.cours.titre}</div><h1>{l.titre}</h1><p className="discret">{TYPES_LECON[l.type]} · environ {l.duree_minutes} min{rang >= 0 && ` · leçon ${rang + 1} sur ${total}`}</p>
+        {rang >= 0 && <div className="jauge" aria-hidden><i style={{ width: `${((rang + 1) / total) * 100}%` }} /></div>}</div>
       {apprenant && <Temps jeton={jeton} lecon={l.id} />}
       <section className="panneau" style={{ display: "grid", gap: 14 }}>
         {lecteur && <iframe className="video" src={lecteur} title={l.titre} allow="fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
@@ -37,7 +39,8 @@ export default async function PageLecon({ params }: PageProps<"/espace/[jeton]/l
       <div className="barre">
         {p?.termine_le ? <span className="pastille ok">Leçon terminée{p.score != null && ` · ${p.score} %`}</span>
           : apprenant && l.type !== "quiz" && <form action={terminerLecon.bind(null, jeton, l.id)}><button className="bouton principal">J&apos;ai terminé cette leçon</button></form>}
-        {suivante && <Link className="bouton" href={`/espace/${jeton}/lecon/${suivante}`}>Leçon suivante</Link>}
+        {suivante && <Link className={"bouton" + (p?.termine_le ? " principal" : "")} href={`/espace/${jeton}/lecon/${suivante}`}>Leçon suivante</Link>}
+        {precedente && <Link className="bouton" href={`/espace/${jeton}/lecon/${precedente}`}>Leçon précédente</Link>}
       </div>
     </>
   );

@@ -139,4 +139,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 - Un cours préparé se charge en brouillon depuis `/cours` (format dans `lireFichierCours`, `src/lib/cours.ts`). Ne jamais committer le contenu d'un cours : le dépôt est public et le fichier contient les bonnes réponses.
 - Les leçons s'affichent avec `src/components/Lecture.tsx` : mise en forme simple, aucun HTML interprété.
+- Activités interactives (cartes, tri, ordre, vrai ou faux, calcul, choix) : syntaxe et lecture dans `src/lib/activites.ts`, affichage dans `src/components/Activite.tsx`. Un cours avec une activité mal écrite est refusé au chargement. Elles ne comptent pas dans la note.
+- Images : `![légende](nom)` dans une leçon, ou avant la première question d'un quiz. Le fichier est `public/cours-images/nom.webp` et sa fiche (description, auteur, licence, source) est dans `src/lib/images-cours.json`. Seulement des images sous licence libre, crédit affiché, sans personne reconnaissable.
+- Points et badges : calculés depuis `progression` (`recompenses`, `src/lib/cours.ts`), rien n'est enregistré en plus.
 - `/cours/[id]/relecture` montre tout le cours avec les réponses à l'équipe. Un cours n'est publié qu'après la relecture d'une personne du métier et l'accord de la direction.
