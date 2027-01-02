@@ -134,3 +134,13 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Code du travail, R.6352-9 à R.6352-14 : obligatoire au-delà de 500 heures, pendant les cours, entre la 20e et la 40e heure. En retard, on vote quand même : le procès-verbal donne la vraie date et le motif. Ne jamais antidater.
 - Secret : le bulletin est chiffré dans l'appareil de l'élève ; l'urne ne garde ni nom, ni heure, ni ordre ; il faut deux codes pour compter. Ne jamais journaliser un bulletin ni un code, ni lire `urne` ou `cle_privee` ailleurs que dans le dépouillement.
 - Aucun mail ne part seul : une personne clique, un mail de chaque sorte par élève.
+
+## Cours en ligne
+
+- Un cours préparé se charge en brouillon depuis `/cours` (format dans `lireFichierCours`, `src/lib/cours.ts`). Ne jamais committer le contenu d'un cours : le dépôt est public et le fichier contient les bonnes réponses.
+- Un agent Claude peut aussi déposer un cours : `POST /api/agents/cours` (texte brut, même clé que les autres agents), en brouillon seulement ; `?maj=1` met à jour un brouillon de même plan sans perdre la progression. Publier reste un clic dans le Cockpit.
+- Les leçons s'affichent avec `src/components/Lecture.tsx` : mise en forme simple, aucun HTML interprété.
+- Activités interactives (cartes, tri, ordre, vrai ou faux, calcul, choix) : syntaxe et lecture dans `src/lib/activites.ts`, affichage dans `src/components/Activite.tsx`. Un cours avec une activité mal écrite est refusé au chargement. Elles ne comptent pas dans la note.
+- Images : `![légende](nom)` dans une leçon, ou avant la première question d'un quiz. Le fichier est `public/cours-images/nom.webp` et sa fiche (description, auteur, licence, source) est dans `src/lib/images-cours.json`. Seulement des images sous licence libre, crédit affiché, sans personne reconnaissable.
+- Points et badges : calculés depuis `progression` (`recompenses`, `src/lib/cours.ts`), rien n'est enregistré en plus.
+- `/cours/[id]/relecture` montre tout le cours avec les réponses à l'équipe. Un cours n'est publié qu'après la relecture d'une personne du métier et l'accord de la direction.

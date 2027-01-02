@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import Lecture from "@/components/Lecture";
 import { moi, peutEcrire } from "@/lib/auth";
-import { ecrireQuiz, TYPES_LECON } from "@/lib/cours";
+import { duree, ecrireQuiz, TYPES_LECON } from "@/lib/cours";
 import type { Lecon } from "@/lib/espace";
 import { supabaseServeur } from "@/lib/supabase/server";
 import { enregistrerLecon, modifierCours, supprimerLecon } from "../actions";
@@ -15,7 +16,7 @@ function Champs({ type, l, ordre }: { type: string; l?: Lecon; ordre: number }) 
     {type === "document" && <label className="plein">{l ? "Remplacer le PDF" : "PDF *"} (4 Mo maximum)<input name="fichier" type="file" accept="application/pdf" required={!l} /></label>}
     {type === "quiz" && <>
       <label className="plein">Questions *<textarea name="quiz" required rows={12} defaultValue={ecrireQuiz(l?.questions ?? null)} placeholder={"Que faire en premier devant un accident ?\n* Protéger\n- Secourir\n- Alerter\n\nQuel numéro appeler ?\n* Le 112\n- Le 3949"} /></label>
-      <p className="plein discret">Une question, puis un choix par ligne : étoile (*) pour une bonne réponse, tiret (-) pour une mauvaise. Laissez une ligne vide entre deux questions.</p>
+      <p className="plein discret">Une question, puis un choix par ligne : étoile (*) pour une bonne réponse, tiret (-) pour une mauvaise. Une ligne qui commence par « &gt; » est l&apos;explication montrée après la réponse. Laissez une ligne vide entre deux questions.</p>
       <label>Score pour réussir (%)<input name="seuil" type="number" min={0} max={100} defaultValue={l?.seuil ?? 70} /></label>
     </>}
     <label className="plein">{type === "texte" ? "Contenu de la leçon *" : "Consigne ou explication"}<textarea name="contenu" required={type === "texte"} rows={type === "texte" ? 12 : 3} defaultValue={l?.contenu ?? ""} /></label>
@@ -35,7 +36,7 @@ export default async function FicheCours({ params, searchParams }: PageProps<"/c
   const lecons = (data ?? []) as Lecon[];
   return (
     <>
-      <div className="entete"><div><div className="surtitre"><Link href="/cours">Cours en ligne</Link></div><h1>{c.titre}</h1></div><span className={"pastille " + (c.publie ? "ok" : "warn")}>{c.publie ? "publié" : "brouillon, invisible pour les apprenants"}</span></div>
+      <div className="entete"><div><div className="surtitre"><Link href="/cours">Cours en ligne</Link></div><h1>{c.titre}</h1><p>{lecons.length > 0 && <>{lecons.length} leçon(s) · {duree(lecons.reduce((t, l) => t + l.duree_minutes * 60, 0))} · <Link href={`/cours/${id}/relecture`}>Relire tout le cours</Link></>}</p></div><span className={"pastille " + (c.publie ? "ok" : "warn")}>{c.publie ? "publié" : "brouillon, invisible pour les apprenants"}</span></div>
       {typeof q.erreur === "string" && <p className="message erreur">{q.erreur}</p>}
       {q.ok && <p className="message ok">Enregistré.</p>}
       {lecons.map((l) => (
@@ -43,7 +44,7 @@ export default async function FicheCours({ params, searchParams }: PageProps<"/c
           {ecrire ? <>
             <form action={enregistrerLecon.bind(null, id, l.id, l.type)} className="form" style={{ marginTop: 12 }}><Champs type={l.type} l={l} ordre={l.ordre} /><div className="plein"><button className="bouton principal">Enregistrer</button></div></form>
             <form action={supprimerLecon.bind(null, id, l.id)} style={{ marginTop: 10 }}><button className="bouton petit danger">Supprimer la leçon</button></form>
-          </> : <p className="lecture" style={{ marginTop: 10 }}>{l.contenu}</p>}
+          </> : l.contenu && <Lecture texte={l.contenu} />}
         </details>
       ))}
       {!lecons.length && <p className="vide">Ce cours n&apos;a pas encore de leçon.</p>}

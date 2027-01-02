@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import Parcours from "@/components/Parcours";
 import { lireAcces } from "@/lib/acces";
-import { duree, TYPES_LECON } from "@/lib/cours";
 import { phraseResultat, type Resultat } from "@/lib/delegues";
 import { adresseIp, etatSeance, horaire, LIBELLES_ETAT, nomComplet, type Seance } from "@/lib/emargement";
 import { sessionsDe } from "@/lib/espace";
@@ -65,22 +65,7 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
             </div>}
             {cours.map((c) => {
               const lecons = [...c.lecons].sort((x, y) => x.ordre - y.ordre);
-              const finies = lecons.filter((l) => fait.get(l.id)?.termine_le).length;
-              return (
-                <div key={c.id} style={{ display: "grid", gap: 8 }}>
-                  <h3>{c.titre}</h3>
-                  {c.description && <p>{c.description}</p>}
-                  {apprenant && lecons.length > 0 && <>
-                    <div className="jauge" role="progressbar" aria-label={`Avancement : ${c.titre}`} aria-valuenow={finies} aria-valuemin={0} aria-valuemax={lecons.length}><i style={{ width: `${(finies / lecons.length) * 100}%` }} /></div>
-                    <p className="discret">{finies} leçon(s) sur {lecons.length} · durée moyenne prévue : {duree(lecons.reduce((t, l) => t + l.duree_minutes * 60, 0))}</p>
-                  </>}
-                  <table><tbody>{lecons.map((l) => {
-                    const p = fait.get(l.id);
-                    return <tr key={l.id}><td><Link href={`/espace/${jeton}/lecon/${l.id}`}>{l.titre}</Link><br /><span className="discret">{TYPES_LECON[l.type]} · environ {l.duree_minutes} min</span></td>
-                      <td>{p?.termine_le ? <span className="pastille ok">terminé{p.score != null && ` · ${p.score} %`}</span> : p ? <span className="pastille warn">commencé</span> : null}</td></tr>;
-                  })}</tbody></table>
-                </div>
-              );
+              return <Parcours key={c.id} jeton={jeton} titre={c.titre} description={c.description} apprenant={apprenant} ouvert={cours.length === 1} lecons={lecons.map((l) => ({ ...l, commence: fait.has(l.id), termine: Boolean(fait.get(l.id)?.termine_le), score: fait.get(l.id)?.score ?? null }))} />;
             })}
             {documents.length > 0 && <div><h3>Documents</h3><ul>{documents.map((d) => <li key={d.id}><a href={`/espace/${jeton}/document/${d.id}`} target="_blank" rel="noreferrer">{d.titre}</a></li>)}</ul></div>}
           </section>

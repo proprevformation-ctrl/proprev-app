@@ -30,5 +30,5 @@ export async function repondreQuiz(jeton: string, id: string, reponses: number[]
     if (error) return { erreur: "Vos réponses ne sont pas enregistrées. Réessayez." };
     revalidatePath(`/espace/${jeton}`, "layout");
   }
-  return { justes, score, reussi };
+  return { justes, score, reussi, explications: lecon.questions.map((q) => q.explication ?? null) };
 }

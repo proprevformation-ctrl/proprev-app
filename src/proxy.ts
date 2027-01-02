@@ -32,5 +32,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // pages publiques : connexion, signature par lien, questionnaires des contrats d'apprentissage, documents Qualiopi à remplir, formulaires « rejoindre », réclamation, médiation et signalement (parler) et leur suivi, émargement et espaces personnels (chaque route vérifie son jeton), tâche d'envoi des mails, agents Claude (clé vérifiée par la route), fichiers statiques, application téléphone (manifeste, icônes, page hors connexion, lien avec le Play Store) et politique de confidentialité
-  matcher: ["/((?!connexion|auth|signer|questionnaire|document/|rejoindre|emarger|espace|parler|suivi/|api/cron|api/agents|api/signer|api/document/|api/suivi/|api/emarger|api/espace|api/seances|_next/static|_next/image|favicon.ico|manifest.webmanifest|icones/|sw.js|hors-connexion.html|\\.well-known/|confidentialite).*)"],
+  matcher: ["/((?!connexion|auth|signer|questionnaire|document/|rejoindre|emarger|espace|parler|suivi/|api/cron|api/agents|api/signer|api/document/|api/suivi/|api/emarger|api/espace|api/seances|_next/static|_next/image|favicon.ico|manifest.webmanifest|icones/|cours-images/|sw.js|hors-connexion.html|\\.well-known/|confidentialite).*)"],
 };
