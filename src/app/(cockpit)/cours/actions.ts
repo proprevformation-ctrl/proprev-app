@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { moi, peutEcrire } from "@/lib/auth";
-import { lireQuiz, TYPES_LECON, urlHttps } from "@/lib/cours";
+import { lireFichierCours, lireQuiz, TYPES_LECON, urlHttps } from "@/lib/cours";
 import { champ } from "@/lib/format";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServeur } from "@/lib/supabase/server";
@@ -18,6 +18,23 @@ export async function creerCours(f: FormData) {
   const { data, error } = await sb.from("cours").insert({ titre: champ(f, "titre"), description: champ(f, "description"), created_by: m.id }).select("id").single();
   if (error) throw new Error(error.message);
   redirect(`/cours/${data.id}`);
+}
+
+/** Charge un cours écrit dans un fichier texte. Il reste en brouillon : seul un clic sur « Publié » l'ouvre aux apprenants. */
+export async function chargerCours(f: FormData) {
+  const { m, sb } = await gestion();
+  const non = (t: string): never => redirect(`/cours?erreur=${encodeURIComponent(t)}`);
+  const x = f.get("fichier");
+  if (!(x instanceof File) || !x.size || x.size > 2e6) return non("Choisissez un fichier texte de moins de 2 Mo.");
+  const lu = lireFichierCours(await x.text());
+  if ("erreur" in lu) return non(lu.erreur);
+  const { data: meme } = await sb.from("cours").select("id").eq("titre", lu.titre).limit(1);
+  if (meme?.length) return non(`Le cours « ${lu.titre} » existe déjà.`);
+  const { data, error } = await sb.from("cours").insert({ titre: lu.titre, description: lu.description, created_by: m.id }).select("id").single();
+  if (error) return non(error.message);
+  const { error: e2 } = await sb.from("lecons").insert(lu.lecons.map((l, i) => ({ ...l, cours_id: data.id, ordre: i + 1 })));
+  if (e2) { await sb.from("cours").delete().eq("id", data.id); return non(e2.message); }
+  redirect(`/cours/${data.id}?ok=1`);
 }
 
 export async function modifierCours(id: string, f: FormData) {

@@ -17,7 +17,7 @@ export default function Quiz({ jeton, lecon, seuil, questions }: { jeton: string
         <fieldset key={i} disabled={!!note} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 6 }}>
           <legend><b>{i + 1}. {q.enonce}</b> {q.plusieurs && <span className="discret">(plusieurs réponses)</span>}</legend>
           {q.choix.map((c, j) => <label key={j} className="coche"><input type={q.plusieurs ? "checkbox" : "radio"} name={`q${i}`} checked={rep[i].includes(j)} onChange={(e) => cocher(i, j, e.target.checked)} /> {c}</label>)}
-          {note && <span><span className={"pastille " + (note.justes![i] ? "ok" : "crit")}>{note.justes![i] ? "juste" : "à revoir"}</span></span>}
+          {note && <span><span className={"pastille " + (note.justes![i] ? "ok" : "crit")}>{note.justes![i] ? "juste" : "à revoir"}</span>{note.explications![i] && <> {note.explications![i]}</>}</span>}
         </fieldset>
       ))}
       {res && "erreur" in res && <p className="message erreur">{res.erreur}</p>}

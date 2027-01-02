@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Lecture from "@/components/Lecture";
 import { lecteurVideo, urlHttps } from "@/lib/cours";
 import { leconAutorisee } from "@/lib/espace";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -30,7 +31,7 @@ export default async function PageLecon({ params }: PageProps<"/espace/[jeton]/l
           <iframe src={doc.signedUrl} title={l.titre} style={{ width: "100%", height: "75vh", border: "1px solid var(--line)", borderRadius: 8, background: "#fff" }} />
           <p><a href={doc.signedUrl} target="_blank" rel="noreferrer">Ouvrir le document en grand</a></p>
         </>}
-        {l.contenu && <div className="lecture">{l.contenu}</div>}
+        {l.contenu && <Lecture texte={l.contenu} />}
         {l.type === "quiz" && <Quiz jeton={jeton} lecon={l.id} seuil={l.seuil} questions={(l.questions ?? []).map((q) => ({ enonce: q.enonce, choix: q.choix.map((c) => c.texte), plusieurs: q.choix.filter((c) => c.juste).length > 1 }))} />}
       </section>
       <div className="barre">

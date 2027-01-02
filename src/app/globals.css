@@ -177,14 +177,21 @@ summary { cursor: pointer; }
 .qr svg { display: block; width: 100%; height: auto; }
 .choix { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; padding: 12px 14px; }
 .coche, .form label.coche { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: .95rem; }
-.coche input { width: auto; }
+.coche input { width: auto; flex: none; }
 .cache { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; }
 label.bouton:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bouton:disabled { opacity: .5; cursor: default; }
 .jauge { height: 8px; border-radius: 99px; background: var(--sunk); border: 1px solid var(--line); overflow: hidden; }
 .jauge i { display: block; height: 100%; background: var(--accent); }
 .video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
-.lecture { white-space: pre-wrap; max-width: 70ch; }
+.lecture { max-width: 76ch; display: grid; gap: 12px; line-height: 1.6; min-width: 0; }
+.lecture p { white-space: pre-wrap; }
+.lecture h2, .lecture h3 { margin-top: 10px; }
+.lecture ul, .lecture ol { margin: 0; padding-left: 22px; display: grid; gap: 5px; }
+.lecture .encadre { background: var(--accent-soft); border-radius: var(--r); padding: 12px 14px; }
+.lecture details { border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
+.lecture details[open] > summary { margin-bottom: 10px; }
+.lecture details > div { display: grid; gap: 12px; }
 
 /* BPF */
 .bpf select { min-width: 260px; }

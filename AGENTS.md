@@ -134,3 +134,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Code du travail, R.6352-9 à R.6352-14 : obligatoire au-delà de 500 heures, pendant les cours, entre la 20e et la 40e heure. En retard, on vote quand même : le procès-verbal donne la vraie date et le motif. Ne jamais antidater.
 - Secret : le bulletin est chiffré dans l'appareil de l'élève ; l'urne ne garde ni nom, ni heure, ni ordre ; il faut deux codes pour compter. Ne jamais journaliser un bulletin ni un code, ni lire `urne` ou `cle_privee` ailleurs que dans le dépouillement.
 - Aucun mail ne part seul : une personne clique, un mail de chaque sorte par élève.
+
+## Cours en ligne
+
+- Un cours préparé se charge en brouillon depuis `/cours` (format dans `lireFichierCours`, `src/lib/cours.ts`). Ne jamais committer le contenu d'un cours : le dépôt est public et le fichier contient les bonnes réponses.
+- Les leçons s'affichent avec `src/components/Lecture.tsx` : mise en forme simple, aucun HTML interprété.
+- `/cours/[id]/relecture` montre tout le cours avec les réponses à l'équipe. Un cours n'est publié qu'après la relecture d'une personne du métier et l'accord de la direction.
