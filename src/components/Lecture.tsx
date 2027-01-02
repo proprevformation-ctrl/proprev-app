@@ -3,8 +3,13 @@ import { decouper } from "@/lib/activites";
 import Activite from "./Activite";
 import ImageCours from "./ImageCours";
 
-/** Gras seulement : tout le reste est affiché tel quel, jamais interprété comme du HTML. */
-const ligne = (t: string): ReactNode[] => t.split(/(\*\*[^*\n]+\*\*)/).map((x, i) => /^\*\*.+\*\*$/.test(x) ? <strong key={i}>{x.slice(2, -2)}</strong> : x);
+const LIEN = /^\[([^\]\n]+)\]\((https:\/\/[^\s()]+)\)$/;
+/** Gras et liens https (« [texte](https://…) ») seulement : tout le reste est affiché tel quel, jamais interprété comme du HTML. */
+const ligne = (t: string): ReactNode[] => t.split(/(\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https:\/\/[^\s()]+\))/).map((x, i) => {
+  if (/^\*\*.+\*\*$/.test(x)) return <strong key={i}>{x.slice(2, -2)}</strong>;
+  const m = LIEN.exec(x);
+  return m ? <a key={i} href={m[2]} target="_blank" rel="noopener noreferrer">{m[1]}</a> : x;
+});
 const cases = (l: string) => l.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
 function blocs(texte: string): ReactNode[] {
@@ -25,7 +30,7 @@ function blocs(texte: string): ReactNode[] {
 }
 
 /**
- * Texte d'une leçon avec une mise en forme simple : titres (##), listes (-, 1.), tableaux (|), encadrés (>), gras (**),
+ * Texte d'une leçon avec une mise en forme simple : titres (##), listes (-, 1.), tableaux (|), encadrés (>), gras (**), liens vers les sources ([texte](https://…)),
  * correction à ouvrir (« :::correction »), activités (« :::tri », voir src/lib/activites.ts) et images (« ![légende](nom) »).
  * Un texte sans ces signes garde ses retours à la ligne.
  */
