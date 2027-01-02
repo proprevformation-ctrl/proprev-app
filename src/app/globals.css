@@ -194,6 +194,10 @@ label.bouton:focus-within { outline: 2px solid var(--accent); outline-offset: 2p
 .lecture details[open] > summary { margin-bottom: 10px; }
 .lecture details > div { display: grid; gap: 12px; }
 .lecture details, .lecture .tableau { min-width: 0; }
+@media (max-width: 560px) {
+  .lecture th, .lecture td { padding: 7px 6px; font-size: .84rem; line-height: 1.45; hyphens: auto; }
+  .lecture th { text-transform: none; letter-spacing: 0; }
+}
 .quiz { display: grid; gap: 14px; }
 .quiz fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 0; min-width: 0; display: grid; gap: 6px; }
 .quiz legend { float: left; width: 100%; padding: 0; margin-bottom: 4px; }
