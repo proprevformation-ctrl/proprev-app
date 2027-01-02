@@ -138,6 +138,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Cours en ligne
 
 - Un cours préparé se charge en brouillon depuis `/cours` (format dans `lireFichierCours`, `src/lib/cours.ts`). Ne jamais committer le contenu d'un cours : le dépôt est public et le fichier contient les bonnes réponses.
+- Un agent Claude peut aussi déposer un cours : `POST /api/agents/cours` (texte brut, même clé que les autres agents), en brouillon seulement ; `?maj=1` met à jour un brouillon de même plan sans perdre la progression. Publier reste un clic dans le Cockpit.
 - Les leçons s'affichent avec `src/components/Lecture.tsx` : mise en forme simple, aucun HTML interprété.
 - Activités interactives (cartes, tri, ordre, vrai ou faux, calcul, choix) : syntaxe et lecture dans `src/lib/activites.ts`, affichage dans `src/components/Activite.tsx`. Un cours avec une activité mal écrite est refusé au chargement. Elles ne comptent pas dans la note.
 - Images : `![légende](nom)` dans une leçon, ou avant la première question d'un quiz. Le fichier est `public/cours-images/nom.webp` et sa fiche (description, auteur, licence, source) est dans `src/lib/images-cours.json`. Seulement des images sous licence libre, crédit affiché, sans personne reconnaissable.
