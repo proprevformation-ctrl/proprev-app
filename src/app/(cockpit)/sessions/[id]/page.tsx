@@ -62,6 +62,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
         <td>{l.filter(estPresent).length} présent(s) sur {apprenants.length}{l.some(aConfirmer) && <> <span className="pastille warn">{l.filter(aConfirmer).length} {etat === "close" ? "non confirmé(s)" : "à confirmer"}</span></>}<br /><span className="discret">{l.some((e) => e.formateur_id) ? "formateur signé" : "formateur pas signé"}</span></td>
         <td><span className={"pastille " + (etat === "close" ? "ok" : etat === "passee" ? "warn" : etat === "ouverte" ? "info" : "")}>{LIBELLES_ETAT[etat]}</span></td>
         <td><div className="barre">{m.role !== "commercial" && <Link className="bouton petit" href={`/sessions/${id}/qr/${x.id}`}>{etat === "close" ? "Voir" : "QR code, mail et papier"}</Link>}
+          {m.role !== "commercial" && etat === "close" && <a className="bouton petit principal" href={`/sessions/${id}/feuille-signee?du=${x.date}&au=${x.date}`} title="Feuille du jour, avec les signatures des demi-journées clôturées">Télécharger la feuille signée</a>}
           {ecrire && !x.emargements.length && etat !== "close" && <form action={supprimerSeance.bind(null, id, x.id)}><button className="bouton petit danger">Supprimer</button></form>}</div></td></tr>
     );
   };
@@ -85,6 +86,7 @@ export default async function FicheSession({ params, searchParams }: PageProps<"
             <label className="discret">Du <input name="du" type="date" style={{ width: "auto" }} /></label>
             <label className="discret">au <input name="au" type="date" style={{ width: "auto" }} /></label>
             <button className="bouton principal" title="Sans dates : toute la session">Feuille d&apos;émargement (à imprimer ou archiver)</button>
+            {lesSeances.some((x) => x.cloturee_le) && <button className="bouton" formAction={`/sessions/${id}/feuille-signee`} title="Une feuille par jour, pour les demi-journées clôturées">Télécharger les feuilles signées</button>}
           </form>
           {ecrire && <Link className="bouton" href={`/sessions/${id}/mails`}>Mails aux candidats</Link>}
           {ecrire && <Link className="bouton" href={`/sessions/${id}/navette`}>Fiche navette</Link>}
