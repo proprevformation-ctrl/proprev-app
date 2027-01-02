@@ -43,7 +43,7 @@ export default async function Espace({ params }: PageProps<"/espace/[jeton]">) {
       {!sessions?.length && <p className="message alerte">Vous n&apos;êtes inscrit à aucune session pour le moment.</p>}
       {(sessions ?? []).map((s) => {
         const mesSeances = (seances ?? []).filter((x) => x.session_id === s.id && (apprenant || (x.formateur_id ?? s.formateur_id) === a.id)) as Seance[];
-        const cours = (sc ?? []).filter((x) => x.session_id === s.id).map((x) => x.cours as unknown as C).filter((c) => c.publie);
+        const cours = (sc ?? []).filter((x) => x.session_id === s.id).map((x) => x.cours as unknown as C).filter((c) => c.publie).sort((x, y) => x.titre.localeCompare(y.titre, "fr", { numeric: true }));
         const documents = (docs ?? []).filter((d) => d.session_id === s.id);
         const election = elections?.find((x) => x.session_id === s.id);
         return (

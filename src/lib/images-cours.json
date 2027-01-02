@@ -11,6 +11,12 @@
   "licence": "CC BY-SA 4.0",
   "source": "https://commons.wikimedia.org/wiki/File:AP-7_-_Vilafranca_del_Pened%C3%A8s_-_P1140993.jpg"
  },
+ "bureau": {
+  "alt": "Bureau avec un ordinateur portable, un carnet et des crayons",
+  "auteur": "Aleks Dorohovich aleksdorohovich",
+  "licence": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Books,_pencils,_laptop,_and_iphone_on_a_desk_(Unsplash).jpg"
+ },
  "camion": {
   "alt": "Ensemble routier blanc",
   "auteur": "Cjp24",
@@ -22,6 +28,12 @@
   "auteur": "Roland45",
   "licence": "CC BY-SA 4.0",
   "source": "https://commons.wikimedia.org/wiki/File:France-R%C3%A9seauRN.png"
+ },
+ "dossier": {
+  "alt": "Classeur à anneaux",
+  "auteur": "Gordeonbleu at English Wikipedia",
+  "licence": "domaine public",
+  "source": "https://commons.wikimedia.org/wiki/File:3_ring_binder.jpg"
  },
  "electrique": {
   "alt": "Tracteur routier électrique",
